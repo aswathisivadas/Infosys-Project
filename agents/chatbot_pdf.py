@@ -12,7 +12,7 @@ class ChatbotPDF:
 
     MAX_FILE_SIZE = 10 * 1024 * 1024
     MAX_PAGES = 100
-    MAX_DOCUMENTS = 5
+    MAX_DOCUMENTS = 50
     MAX_CHARACTERS = 200000
 
     def __init__(self):
@@ -118,7 +118,7 @@ class ChatbotPDF:
             "chunks": len(documents)
         }
 
-    def load_documents(self, user_id, project_id):
+    def load_documents(self, user_id, project_id, document_id=None):
 
         folder = self.get_folder(user_id, project_id)
 
@@ -132,6 +132,10 @@ class ChatbotPDF:
             record = json.loads(
                 path.read_text(encoding="utf-8")
             )
+
+            if document_id is not None:
+                if record.get("id") != document_id:
+                    continue
 
             documents.extend(record.get("documents", []))
 

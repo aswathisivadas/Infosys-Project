@@ -24,51 +24,29 @@
   {% endif %}
 <div class="chat-container">
 
-        <!-- Header -->
-        <header class="chat-header">
+<header class="chat-header">
 
-            <div class="mentor-info">
+    <div class="mentor-info">
 
-                <div class="mentor-avatar">M</div>
+        <button type="button"
+                id="chatHistoryButton"
+                class="chat-icon-button"
+                title="Chat history"
+                aria-label="Chat history">
+            ☰
+        </button>
 
-                <div>
-                    <h1>Mentora AI</h1>
-                    <p>Your Academic Project Mentor</p>
-                </div>
-
-            </div>
-
-            
-
-        </header>
-                <div class="chat-session-bar">
-
-            <button type="button" id="newChatButton">
-                + New Chat
-            </button>
-
-            <button type="button" id="chatHistoryButton">
-                History
-            </button>
-
+        <div class="mentor-title">
+            <h1>{{ project.title }}</h1>
         </div>
 
-        <div id="chatSessionList" class="chat-session-list" hidden>
-        </div>
+    </div>
 
-        <!-- Project Information -->
-        <div class="project-info">
-
-            <span class="project-label">
-                CURRENT PROJECT
-            </span>
-
-            <h2>{{ project.title }}</h2>
-
-            <p>{{ project.domain }}</p>
-
-        </div>
-
+</header>
+<div id="chatSessionList"
+     class="chat-session-list"
+     hidden>
+</div>
         <!-- Conversation Area -->
         <main id="chatMessages" class="chat-messages" aria-live="polite">
 
@@ -122,6 +100,26 @@
 
         <!-- Message Input -->
         <footer class="chat-footer">
+        <div id="attachmentPreview" class="attachment-preview" hidden>
+    <div class="pdf-attachment-card">
+
+        <div class="pdf-file-icon">PDF</div>
+
+        <div class="pdf-file-info">
+            <span id="attachmentName"></span>
+            <small id="attachmentSize"></small>
+        </div>
+
+        <button type="button"
+                id="removeAttachment"
+                class="remove-attachment"
+                title="Remove attachment"
+                aria-label="Remove attachment">
+            &times;
+        </button>
+
+    </div>
+</div>
 
             <form id="chatForm" class="input-container">
 

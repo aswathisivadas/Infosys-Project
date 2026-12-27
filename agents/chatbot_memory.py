@@ -68,24 +68,30 @@ class ChatbotMemory:
 
         self.verify_project(db, project_id, user_id)
 
-        messages = (
+        query = (
             db.query(ChatMessage)
             .filter_by(
                 project_idea_id=project_id,
                 user_id=user_id
             )
             .order_by(ChatMessage.id.desc())
-            .limit(limit)
-            .all()
         )
 
+        if limit is not None:
+            query = query.limit(limit)
+
+        messages = query.all()
         messages.reverse()
 
         return [
             {
                 "id": message.id,
                 "role": message.role,
-                "content": message.content
+                "content": message.content,
+                "created_at": (
+                    message.created_at.isoformat() + "Z"
+                    if message.created_at else None
+                )
             }
             for message in messages
         ]

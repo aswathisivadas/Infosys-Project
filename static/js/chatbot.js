@@ -12,21 +12,77 @@ const apiUrl = `/api/project/${projectId}/chat`;
 
 let isSending = false;
 let isLoadingHistory = false;
-// Lightweight visual chat sessions
-
-const newChatButton = document.getElementById("newChatButton");
+// Lightweight visual chat session management
 const chatHistoryButton = document.getElementById("chatHistoryButton");
 const chatSessionList = document.getElementById("chatSessionList");
 
 let activeSession = 0;
 let savedHistory = [];
+let chatSessions = [];
 
-let chatSessions = [
-    {
-        title: "Previous conversation",
-        startId: 0
+function getSessionDate(timestamp) {
+    const date = timestamp
+        ? new Date(timestamp)
+        : new Date();
+
+    return date.toLocaleDateString("en-CA");
+}
+
+function buildDailySessions() {
+
+    const selectedDate =
+        chatSessions[activeSession]?.date;
+
+    const sessions = new Map();
+
+    savedHistory.forEach(message => {
+
+        const date = message.created_at
+            ? getSessionDate(message.created_at)
+            : "unknown";
+
+        if (!sessions.has(date)) {
+
+            sessions.set(date, {
+                date: date,
+                title: date === "unknown"
+                    ? "Older conversations"
+                    : new Date(message.created_at)
+                        .toLocaleDateString("en-GB", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric"
+                        })
+            });
+        }
+    });
+
+    const today = getSessionDate();
+
+    if (!sessions.has(today)) {
+        sessions.set(today, {
+            date: today,
+            title: "Today"
+        });
     }
-];
+
+    sessions.get(today).title = "Today";
+
+    chatSessions = Array.from(sessions.values())
+        .filter(session => session.date !== today);
+
+    chatSessions.push(sessions.get(today));
+
+    const selectedIndex = chatSessions.findIndex(
+        session => session.date === selectedDate
+    );
+
+    activeSession = selectedIndex >= 0
+        ? selectedIndex
+        : chatSessions.length - 1;
+
+    renderSessionList();
+}
 
 function renderSessionList() {
 
@@ -52,57 +108,28 @@ function renderSessionList() {
 
             renderSessionList();
 
-            chatSessionList.hidden = true;
+            setHistoryOpen(false);
         });
 
         chatSessionList.appendChild(button);
     });
 }
 
+function setHistoryOpen(open) {
+    chatSessionList.hidden = !open;
+
+    document.querySelector(".chat-container")
+        .classList.toggle("history-open", open);
+
+    chatHistoryButton.setAttribute("aria-expanded", String(open));
+}
+
 chatHistoryButton.addEventListener("click", () => {
-
     renderSessionList();
-
-    chatSessionList.hidden = !chatSessionList.hidden;
+    setHistoryOpen(chatSessionList.hidden);
 });
 
-newChatButton.addEventListener("click", async () => {
 
-    if (isSending || isLoadingHistory) return;
-
-    const loaded = await loadHistory();
-
-    if (!loaded) return;
-
-    const latestId = savedHistory.reduce(
-        (max, message) =>
-            Math.max(max, Number(message.id) || 0),
-        0
-    );
-
-    const lastSession = chatSessions[chatSessions.length - 1];
-
-    if (lastSession.startId !== latestId + 1) {
-
-        chatSessions.push({
-            title: "Conversation " + (chatSessions.length + 1),
-            startId: latestId + 1
-        });
-    }
-
-    activeSession = chatSessions.length - 1;
-
-    chatMessages.querySelectorAll(".message")
-        .forEach(message => message.remove());
-
-    welcomeMessage.hidden = false;
-
-    chatSessionList.hidden = true;
-
-    renderSessionList();
-
-    messageInput.focus();
-});
 // Voice-to-text functionality
 
 const micButton = document.getElementById("micButton");
@@ -845,17 +872,19 @@ async function loadHistory() {
         chatMessages.querySelectorAll(".message")
             .forEach(message => message.remove());
 
-                savedHistory = data.history;
+        savedHistory = data.history;
+
+        buildDailySessions();
 
         const session = chatSessions[activeSession];
-        const nextSession = chatSessions[activeSession + 1];
 
         const visibleHistory = savedHistory.filter(message => {
 
-            const id = Number(message.id);
+            const date = message.created_at
+                ? getSessionDate(message.created_at)
+                : "unknown";
 
-            return id >= session.startId &&
-                (!nextSession || id < nextSession.startId);
+            return date === session.date;
         });
 
         welcomeMessage.hidden = visibleHistory.length > 0;
@@ -928,7 +957,80 @@ async function sendMessage() {
 
     isSending = true;
 
+    let uploadedPDF = null;
+
+    if (pendingPDF) {
+
+        if (!confirm(
+            "Relevant text from this PDF may be processed by Gemini AI. Continue?"
+        )) {
+            isSending = false;
+            return;
+        }
+
+        sendButton.disabled = true;
+        attachButton.disabled = true;
+        removeAttachment.disabled = true;
+        messageInput.disabled = true;
+        typingIndicator.hidden = false;
+
+        try {
+
+            uploadedPDF = await uploadPendingPDF(pendingPDF);
+            activeDocumentId = uploadedPDF.id;
+            clearAttachment();
+
+        } catch (error) {
+
+            alert(error.message);
+            return;
+
+        } finally {
+
+            isSending = false;
+            sendButton.disabled = false;
+            attachButton.disabled = false;
+            removeAttachment.disabled = false;
+            messageInput.disabled = false;
+            typingIndicator.hidden = true;
+        }
+    }
+
+    isSending = true;
+
     const studentMessage = addMessage("student", question);
+
+    if (uploadedPDF) {
+
+        const card = document.createElement("div");
+        card.className = "pdf-attachment-card sent-pdf";
+
+        const icon = document.createElement("div");
+        icon.className = "pdf-file-icon";
+        icon.textContent = "PDF";
+
+        const info = document.createElement("div");
+        info.className = "pdf-file-info";
+
+        const name = document.createElement("span");
+        name.textContent = uploadedPDF.filename;
+
+        const details = document.createElement("small");
+        details.textContent = `PDF · ${uploadedPDF.pages} pages`;
+
+        info.append(name, details);
+        card.append(icon, info);
+
+        const content = studentMessage.querySelector(".message-content");
+
+        if (content) {
+            content.prepend(card);
+        } else {
+            studentMessage.prepend(card);
+        }
+    }
+
+
 
     messageInput.value = "";
     messageInput.style.height = "auto";
@@ -951,10 +1053,11 @@ async function sendMessage() {
             },
 
             body: JSON.stringify({
-                message: question
+                message: question,
+                document_id: activeDocumentId
             })
 
-        });
+        });     
 
         const data = await response.json();
 
@@ -1100,72 +1203,79 @@ window.addEventListener("pageshow", event => {
 const attachButton = document.getElementById("attachButton");
 const pdfInput = document.getElementById("pdfInput");
 
+const attachmentPreview = document.getElementById("attachmentPreview");
+const attachmentName = document.getElementById("attachmentName");
+const attachmentSize = document.getElementById("attachmentSize");
+const removeAttachment = document.getElementById("removeAttachment");
+
+let pendingPDF = null;
+let activeDocumentId = null;
+
+function clearAttachment() {
+    pendingPDF = null;
+    pdfInput.value = "";
+    attachmentPreview.hidden = true;
+    messageInput.placeholder = "Ask your AI mentor...";
+}
+
 attachButton.addEventListener("click", () => {
-    pdfInput.click();
+    if (!isSending) {
+        pdfInput.click();
+    }
 });
 
-pdfInput.addEventListener("change", async () => {
+pdfInput.addEventListener("change", () => {
 
     const file = pdfInput.files[0];
 
-    if (!file) return;
+    if (!file || isSending) return;
+
+    pdfInput.value = "";
 
     if (!file.name.toLowerCase().endsWith(".pdf")) {
         alert("Please select a PDF file.");
-        pdfInput.value = "";
         return;
     }
 
     if (file.size > 10 * 1024 * 1024) {
         alert("Maximum PDF size is 10 MB.");
-        pdfInput.value = "";
         return;
     }
 
-    if (!confirm(
-        "Relevant text from this PDF may be processed by Gemini AI. Continue?"
-    )) {
-        pdfInput.value = "";
-        return;
+    pendingPDF = file;
+
+    attachmentName.textContent = file.name;
+
+    attachmentSize.textContent =
+        `PDF · ${(file.size / 1024).toFixed(1)} KB`;
+
+    attachmentPreview.hidden = false;
+
+    messageInput.placeholder = "Ask a question about your PDF...";
+    messageInput.focus();
+});
+
+removeAttachment.addEventListener("click", () => {
+    if (!isSending) {
+        clearAttachment();
     }
+});
+
+async function uploadPendingPDF(file) {
 
     const formData = new FormData();
     formData.append("file", file);
 
-    attachButton.disabled = true;
-    attachButton.textContent = "⏳";
+    const response = await fetch(`${apiUrl}/upload`, {
+        method: "POST",
+        body: formData
+    });
 
-    try {
+    const data = await response.json();
 
-        const response = await fetch(`${apiUrl}/upload`, {
-            method: "POST",
-            body: formData
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(data.error || "Upload failed");
-        }
-
-        alert(
-            `PDF uploaded successfully!\n` +
-            `File: ${data.document.filename}\n` +
-            `Pages: ${data.document.pages}`
-        );
-
-        messageInput.placeholder = "Ask a question about your PDF...";
-        messageInput.focus();
-
-    } catch (error) {
-
-        alert(error.message);
-
-    } finally {
-
-        attachButton.disabled = false;
-        attachButton.textContent = "📎";
-        pdfInput.value = "";
-
+    if (!response.ok || !data.success) {
+        throw new Error(data.error || "PDF upload failed");
     }
-});
+
+    return data.document;
+}

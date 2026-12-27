@@ -629,3 +629,412 @@ button:disabled {
 .chat-session-list button:hover {
     background: #334155;
 }
+/* ===== Modern Mentora Chat Interface ===== */
+
+.chat-container {
+    position: relative;
+    width: 100%;
+    max-width: none;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+    border: none;
+}
+
+body.chat-embedded {
+    overflow: hidden;
+}
+
+/* Compact header */
+
+.chat-header {
+    flex-shrink: 0;
+    padding: 10px 18px;
+    min-height: 60px;
+    gap: 10px;
+}
+
+.mentor-info {
+    gap: 10px;
+    min-width: 0;
+}
+
+.mentor-avatar {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+    border-radius: 10px;
+}
+
+.mentor-title {
+    min-width: 0;
+}
+
+.chat-header h1 {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.chat-header p {
+    font-size: 12px;
+    margin-top: 3px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-icon-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    background: transparent;
+    color: #cbd5e1;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font-size: 20px;
+    cursor: pointer;
+}
+
+.chat-icon-button:hover {
+    background: #263248;
+}
+
+/* Conversation history sidebar */
+
+.chat-session-list {
+    position: absolute;
+    top: 60px;
+    bottom: 0;
+    left: 0;
+    width: min(250px, 85%);
+    max-height: none;
+    padding: 16px 12px;
+    background: #111827;
+    border-right: 1px solid #334155;
+    overflow-y: auto;
+    z-index: 20;
+    box-shadow: 8px 0 24px #0003;
+}
+
+.chat-session-list[hidden] {
+    display: none;
+}
+
+.chat-session-list button {
+    border: none;
+    background: transparent;
+    border-radius: 8px;
+    padding: 12px;
+}
+
+/* Spacious conversation area */
+
+.chat-messages {
+    flex: 1;
+    min-height: 0;
+    padding: 24px 20px;
+}
+
+.message {
+    width: 100%;
+    max-width: 850px;
+    margin: 0 auto 24px;
+}
+
+.assistant .message-content {
+    max-width: 100%;
+    width: 100%;
+    background: transparent;
+    border: none;
+    padding: 4px 0;
+    line-height: 1.8;
+}
+
+.student .message-content {
+    max-width: 80%;
+    background: #25344c;
+    border-radius: 18px 18px 4px 18px;
+    padding: 12px 16px;
+}
+
+.welcome-message {
+    margin: 24px auto;
+}
+
+.welcome-avatar {
+    width: 54px;
+    height: 54px;
+    font-size: 26px;
+    margin-bottom: 16px;
+}
+
+.welcome-message h2 {
+    font-size: 23px;
+}
+
+/* Modern message composer */
+
+.chat-footer {
+    flex-shrink: 0;
+    padding: 10px 16px;
+    background: #0f172a;
+    border-top: none;
+}
+
+.input-container {
+    max-width: 850px;
+    margin: auto;
+    border-radius: 22px;
+    padding: 8px 12px;
+    gap: 8px;
+}
+
+.attach-button,
+.mic-button {
+    width: 36px;
+    height: 36px;
+    padding: 6px;
+    background: transparent;
+    border: none;
+    color: #cbd5e1;
+}
+
+.attach-button:hover,
+.mic-button:hover {
+    background: #334155;
+}
+
+.send-button {
+    border-radius: 12px;
+    padding: 10px 14px;
+}
+
+.disclaimer {
+    margin-top: 8px;
+    font-size: 10px;
+}
+
+@media (max-width: 600px) {
+    .chat-messages {
+        padding: 16px 12px;
+    }
+
+    .welcome-message h2 {
+        font-size: 20px;
+    }
+
+    .student .message-content {
+        max-width: 90%;
+    }
+
+    .chat-footer {
+        padding: 8px;
+    }
+}
+/* Refined chatbot layout */
+
+.chat-header {
+    min-height: 48px;
+    padding: 8px 16px;
+}
+
+.mentor-info {
+    flex: 1;
+}
+
+.mentor-title {
+    flex: 1;
+    min-width: 0;
+}
+
+.chat-header h1 {
+    font-size: 15px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.chat-session-list {
+    top: 50px;
+    width: 240px;
+    box-shadow: none;
+}
+
+.message,
+.input-container {
+    max-width: 1000px;
+}
+
+/* Move conversation when history is open */
+
+.chat-container:has(.chat-session-list:not([hidden]))
+.chat-messages,
+
+.chat-container:has(.chat-session-list:not([hidden]))
+.chat-footer,
+
+.chat-container:has(.chat-session-list:not([hidden]))
+.typing-indicator {
+    margin-left: 240px;
+}
+
+.chat-messages,
+.chat-footer {
+    transition: margin-left 0.2s ease;
+}
+
+/* Compact floating chatbot */
+
+@media (max-width: 600px) {
+
+    .chat-session-list {
+        width: 155px;
+    }
+
+    .chat-container:has(.chat-session-list:not([hidden]))
+    .chat-messages,
+
+    .chat-container:has(.chat-session-list:not([hidden]))
+    .chat-footer,
+
+    .chat-container:has(.chat-session-list:not([hidden]))
+    .typing-indicator {
+        margin-left: 155px;
+    }
+
+    .chat-header h1 {
+        font-size: 13px;
+    }
+}
+/* History sidebar fix */
+
+.chat-header {
+    position: relative;
+    z-index: 30;
+    flex-shrink: 0;
+}
+
+.chat-container.history-open .chat-messages,
+.chat-container.history-open .chat-footer,
+.chat-container.history-open .typing-indicator {
+    margin-left: 240px;
+}
+
+.chat-session-list:not([hidden]) {
+    display: block;
+}
+
+/* Assistant message styling */
+
+.assistant .message-content {
+    background: #1c2636;
+    border: 1px solid #2b3749;
+    border-radius: 16px 16px 16px 4px;
+    padding: 16px 20px;
+    width: fit-content;
+    max-width: 100%;
+}
+
+.student .message-content {
+    background: #334155;
+    border: 1px solid #3d4b60;
+}
+
+.message {
+    margin-bottom: 22px;
+}
+
+@media (max-width: 600px) {
+    .chat-container.history-open .chat-messages,
+    .chat-container.history-open .chat-footer,
+    .chat-container.history-open .typing-indicator {
+        margin-left: 155px;
+    }
+
+    .assistant .message-content {
+        padding: 12px 14px;
+    }
+}
+.attachment-preview {
+    width: 100%;
+    max-width: 1000px;
+    margin: 0 auto 10px;
+    padding: 0 12px;
+    box-sizing: border-box;
+}
+
+.attachment-preview[hidden] {
+    display: none !important;
+}
+
+.pdf-attachment-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: fit-content;
+    max-width: 100%;
+    padding: 12px;
+    background: #1c2636;
+    border: 1px solid #3b4657;
+    border-radius: 12px;
+    color: #e2e8f0;
+}
+
+.pdf-file-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 46px;
+    background: #dc2626;
+    color: white;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.pdf-file-info {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.pdf-file-info span {
+    font-size: 13px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.pdf-file-info small {
+    font-size: 11px;
+    color: #94a3b8;
+}
+
+.remove-attachment {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 22px;
+    cursor: pointer;
+    padding: 4px 8px;
+}
+
+.remove-attachment:hover {
+    color: white;
+}
+.sent-pdf {
+    margin-bottom: 12px;
+    max-width: 100%;
+    text-align: left;
+}
+
+.remove-attachment:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}

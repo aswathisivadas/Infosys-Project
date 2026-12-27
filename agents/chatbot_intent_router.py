@@ -82,6 +82,18 @@ general_chat:
     comparisons, recommendations, doubts,
     guidance and progress enquiries.
 
+    Reading, summarizing, explaining, reviewing
+    and comparing uploaded PDF documents.
+
+    Uploaded document questions are valid even
+    when the document describes a different project.
+
+    When an active document is available, interpret
+    references such as "this PDF", "this document"
+    and "summarize this" as document-related questions.
+
+    Do not classify uploaded document analysis
+    as out_of_scope or generate_documentation.
 revise_timeline:
     Extend or shorten project duration,
     add or remove tasks, reschedule tasks,

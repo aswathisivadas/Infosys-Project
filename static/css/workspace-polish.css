@@ -1,0 +1,143 @@
+/* Shared controls retain Mentora's existing palette and typography. */
+:root {
+  --wp-card: var(--mentora-card, #131b2e);
+  --wp-input: var(--mentora-input, #0e1626);
+  --wp-line: var(--mentora-line, #26364b);
+  --wp-text: var(--mentora-text, #e2e8f0);
+  --wp-muted: var(--mentora-muted, #a4b4c8);
+  --wp-accent: #60a5fa;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --wp-card: #fff; --wp-input: #f1f5fa; --wp-line: #c5d1df;
+  --wp-text: #17243a; --wp-muted: #43566e; --wp-accent: #1d4ed8;
+}
+:root[data-theme="dark"] { color-scheme: dark; }
+.workspace-back, .calendar-trigger {
+  display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+  padding: .5rem .7rem; border: 1px solid var(--wp-line); border-radius: .75rem;
+  background: var(--wp-card); color: var(--wp-text); text-decoration: none;
+  cursor: pointer; white-space: nowrap;
+}
+.workspace-back svg, .calendar-trigger svg {
+  width: 19px; height: 19px; fill: none; stroke: currentColor;
+  stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
+.workspace-back:hover, .calendar-trigger:hover { color: var(--wp-accent); }
+.workspace-date { display: inline-flex; align-items: center; position: relative; gap: .35rem; }
+.workspace-date input { min-width: 0; color: var(--wp-text); color-scheme: inherit; }
+.workspace-date input::-webkit-calendar-picker-indicator { display: none; }
+.calendar-trigger { padding: .48rem; }
+.workspace-calendar {
+  position: absolute; top: calc(100% + .45rem); left: 0; z-index: 100;
+  width: min(280px, calc(100vw - 3rem)); padding: .8rem;
+  border: 1px solid var(--wp-line); border-radius: 1rem;
+  background: var(--wp-card); color: var(--wp-text); box-shadow: 0 12px 32px #0003;
+}
+.workspace-calendar[hidden] { display: none; }
+.calendar-heading, .calendar-footer { display: flex; align-items: center; justify-content: space-between; gap: .4rem; }
+.calendar-heading button, .calendar-grid button, .calendar-footer button {
+  border: 0; border-radius: .55rem; color: var(--wp-text); background: transparent; cursor: pointer;
+}
+.calendar-heading button { width: 32px; height: 32px; font-size: 1.3rem; }
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin: .65rem 0; }
+.calendar-grid button, .calendar-weekday { display: grid; place-items: center; min-height: 30px; font-size: .8rem; }
+.calendar-weekday { color: var(--wp-muted); font-weight: 600; }
+.calendar-grid .is-today { box-shadow: inset 0 0 0 1px var(--wp-accent); }
+.calendar-grid button[aria-pressed="true"] { background: #2563eb; color: white; }
+.calendar-grid button:disabled, .calendar-footer button:disabled { opacity: .35; cursor: default; }
+.calendar-heading button:hover, .calendar-grid button:not(:disabled):hover, .calendar-footer button:hover {
+  background: var(--wp-input);
+}
+.calendar-footer { border-top: 1px solid var(--wp-line); padding-top: .5rem; }
+.calendar-footer button { padding: .35rem .6rem; color: var(--wp-accent); }
+:is(input[type="time"],input[type="datetime-local"],input[type="date"],input[type="month"],input[type="week"]) {
+  color-scheme: inherit; color: var(--wp-text); background-color: var(--wp-input);
+  border: 1px solid var(--wp-line); border-radius: .65rem; padding: .48rem .65rem;
+}
+:is(.workspace-back,.calendar-trigger,.workspace-calendar button,.faculty-profile-form input,
+    .faculty-profile-form button,.faculty-profile-form a):focus-visible {
+  outline: 2px solid var(--wp-accent); outline-offset: 2px;
+}
+.notification-popover { border-color: var(--wp-line); background: var(--wp-card); color: var(--wp-text); }
+.notification-popover header strong, .notification-item strong { color: var(--wp-text); }
+.notification-popover small, .notification-item time { color: var(--wp-muted); }
+.notification-item time { display: block; margin-top: .3rem; font-size: .7rem; }
+.notification-item:hover, .notification-item.is-unread { background: var(--wp-input); }
+.notification-list { max-height: 380px; overflow-y: auto; }
+.faculty-profile-page { max-width: 700px; margin: 2rem auto; padding: 0 1rem 3rem; }
+.faculty-profile-page h1 { font-size: clamp(1.7rem, 4vw, 2.4rem); color: var(--wp-text); font-weight: 750; }
+.faculty-profile-form {
+  display: grid; gap: 1rem; padding: clamp(1rem, 3vw, 1.8rem);
+  border: 1px solid var(--wp-line); background: var(--wp-card); border-radius: 1.1rem;
+}
+.faculty-profile-form label { display: grid; gap: .4rem; font-size: .9rem; color: var(--wp-text); }
+.faculty-profile-form input {
+  width: 100%; padding: .7rem .85rem; border: 1px solid var(--wp-line);
+  border-radius: .7rem; background: var(--wp-input); color: var(--wp-text);
+}
+.faculty-profile-form input[readonly] { color: var(--wp-muted); }
+.profile-actions { display: flex; align-items: center; gap: .8rem; }
+.profile-actions button, .profile-actions a {
+  padding: .6rem .9rem; border-radius: .7rem; text-decoration: none; cursor: pointer;
+}
+.profile-actions button { background: #2563eb; color: #fff; border: 0; }
+.profile-actions a { border: 1px solid var(--wp-line); color: var(--wp-text); }
+.profile-success { color: #087e58; background: #d9f5e7; padding: .7rem; border-radius: .7rem; margin-bottom: 1rem; }
+.profile-error { color: #e05252; font-size: .85rem; }
+:root[data-theme="light"] .mentora-theme :is(.notification-popover,.notification-item,.history-item,
+  .history-item-heading,.history-item strong,.notification-item strong,.notification-popover strong,
+  .history-filters,.history-period-nav,.faculty-profile-page) { color: var(--wp-text) !important; }
+:root[data-theme="light"] .mentora-theme :is(.notification-popover small,.notification-item time,
+  .history-item time,.history-item-heading span,.history-intro,.history-empty) { color: var(--wp-muted) !important; }
+:root[data-theme="light"] .mentora-theme :is(.notification-popover,.history-item,.history-filters,
+  .history-period-nav,.faculty-profile-form) { background: var(--wp-card) !important; border-color: var(--wp-line); }
+:root[data-theme="light"] .mentora-theme :is(.notification-popover a,.history-pagination a,.history-period-nav a) {
+  color: #1d4ed8;
+}
+:root[data-theme="light"] body.mentora-theme {
+  background-color: #f4f7fb; color: var(--wp-text);
+}
+:root[data-theme="light"] .mentora-theme :is(.glass,.form-field,.timeline-navigation select,
+  .timeline-navigation button,.next-task-card,.record-pagination button) {
+  background-color: var(--wp-card); border-color: var(--wp-line); color: var(--wp-text);
+}
+:root[data-theme="light"] .mentora-theme :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--wp-text);
+}
+:root[data-theme="light"] .mentora-theme :is([class~="text-slate-100"],[class~="text-slate-200"],
+  [class~="text-slate-300"],[class~="text-slate-400"],[class~="text-slate-500"]):not(button):not(a) {
+  color: var(--wp-muted);
+}
+@media (max-width: 600px) {
+  .workspace-back span { display: none; }
+  .workspace-calendar { left: auto; right: 0; }
+}
+
+/* Icon-only back navigation on detail pages. */
+.mentora-header-inner:has(.workspace-back) { justify-content: flex-start; }
+.mentora-header-inner:has(.workspace-back) > .mentora-header-actions { margin-left: auto; }
+.mentora-header-inner .workspace-back {
+  width: 40px; height: 40px; padding: 0; flex: 0 0 40px;
+  border-radius: .75rem; margin-right: .2rem;
+}
+.history-filters {
+  display: grid; grid-template-columns: minmax(115px, 140px) minmax(0, max-content) max-content;
+  align-items: end; justify-content: start; gap: .8rem 1rem;
+}
+.history-filters label { min-width: 0; align-content: end; }
+.history-filters select, .history-filters input,
+.history-filters > button[type="submit"] { height: 40px; min-height: 40px; box-sizing: border-box; }
+.history-filters select { width: 100%; }
+.history-filters .workspace-date { display: flex; align-items: center; gap: .4rem; }
+.history-filters .workspace-date input { width: 145px; }
+.history-filters .calendar-trigger {
+  width: 40px; height: 40px; min-height: 40px; padding: 0; flex: 0 0 40px;
+  background: var(--wp-card); color: var(--wp-text); border: 1px solid var(--wp-line);
+}
+.history-filters > button[type="submit"] { padding: 0 1rem; align-self: end; }
+@media (max-width: 560px) {
+  .history-filters { grid-template-columns: minmax(0, 1fr); align-items: stretch; }
+  .history-filters select { width: 100%; }
+  .history-filters > button[type="submit"] { justify-self: start; }
+}

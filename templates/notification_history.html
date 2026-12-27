@@ -12,27 +12,28 @@
   <main class="notification-history">
     <p class="history-kicker">Your workspace</p>
     <h1>Notification history</h1>
-    <p class="history-intro">Review your previous conversations, requests and project updates.</p>
-    <section aria-label="Notification history">
-      {% for event in events %}
-      <a class="history-item" href="{{ event.href }}" data-event-key="{{ event.key }}" data-event-type="{{ event.type }}">
-        <span class="history-icon" data-notification-icon="{{ event.icon or event.type }}"></span>
-        <span class="history-item-content">
-        <span class="history-item-heading"><strong>{{ event.title }}</strong><span>{{ 'Unread' if not event.read else 'Read' }}</span></span>
-        {% if event.preview %}<span>{{ event.preview }}</span>{% endif %}
-        <time datetime="{{ event.created_at }}">{{ event.created_at[:10] }}</time>
-        </span>
-      </a>
-      {% else %}
-      <p class="history-empty">No notifications in your history yet.</p>
-      {% endfor %}
-    </section>
-    <nav class="history-pagination" aria-label="History pages">
-      {% if page > 1 %}<a href="/notifications?page={{ page - 1 }}">Previous</a>{% endif %}
-      <span>Page {{ page }}</span>
-      {% if has_next %}<a href="/notifications?page={{ page + 1 }}">Next</a>{% endif %}
+    <p class="history-intro">Review conversations, requests and project updates.</p>
+    <form class="history-filters" method="get" action="{{ url_for('notifications.notification_history') }}">
+      <label>Show
+        <select name="period">
+          {% for value, label in [('all', 'All dates'), ('week', 'By week'), ('month', 'By month')] %}
+          <option value="{{ value }}" {% if period.period == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label>Reference date <input type="date" name="date" value="{{ period.date }}" min="1900-01-01" max="2100-12-31"></label>
+      <button type="submit">Apply</button>
+    </form>
+    {% if period.period != 'all' %}
+    <nav class="history-period-nav" aria-label="Choose period">
+      <a href="{{ url_for('notifications.notification_history', period=period.period, date=period.previous) }}">← Previous</a>
+      <strong>{{ period.label }}</strong>
+      <a href="{{ url_for('notifications.notification_history', period=period.period, date=period.following) }}">Next →</a>
     </nav>
+    {% endif %}
+    <div id="notification-history-results">
+      {% include 'partials/notification_history_results.html' %}
+    </div>
   </main>
-  <script src="{{ url_for('static', filename='js/mentoring.js') }}"></script>
 </body>
 </html>

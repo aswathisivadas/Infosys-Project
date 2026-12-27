@@ -308,6 +308,18 @@ class AgentLog(Base):
     )
 
 
+class ChatThread(Base):
+    """A named conversation within one student's project."""
+    __tablename__ = "chat_threads"
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, ForeignKey("project_ideas.id"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    title = Column(String(80), nullable=False)
+    is_legacy = Column(Boolean, default=False, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
 class ChatMessage(Base):
     __tablename__ = "chat_messages"
 
@@ -326,6 +338,8 @@ class ChatMessage(Base):
         nullable=False,
         index=True
     )
+
+    thread_id = Column(Integer, ForeignKey("chat_threads.id"), nullable=True, index=True)
 
     role = Column(String(20), nullable=False)
     content = Column(Text, nullable=False)

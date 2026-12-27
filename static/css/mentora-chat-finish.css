@@ -1,0 +1,281 @@
+/* Mentora mascot and chat polish */
+#floating-mentor #mentor-fab {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  width: auto;
+  height: clamp(140px, 12vw, 180px);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+  transform: none;
+}
+#floating-mentor #mentor-fab .mentor-launcher-mascot {
+  display: block;
+  width: auto;
+  height: clamp(140px, 12vw, 180px);
+  object-fit: contain;
+  object-position: center;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .45));
+  animation: mentora-launcher-float 3s ease-in-out infinite;
+}
+#floating-mentor #mentor-fab:is(:hover, :focus-visible) {
+  transform: translateY(-2px) rotate(-4deg);
+  background: transparent;
+  box-shadow: none;
+}
+#floating-mentor #mentor-fab { transition: transform .2s ease; }
+#floating-mentor #mentor-fab .mentor-academic-mark { display: none; }
+#floating-mentor #mentor-fab .mentor-launcher-tip {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity .18s ease;
+}
+#floating-mentor #mentor-fab:is(:hover, :focus-visible) .mentor-launcher-tip {
+  opacity: 1;
+  visibility: visible;
+}
+@keyframes mentora-launcher-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-4px); }
+}
+.mentor-popup-header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.mentor-popup-header .mentor-popup-head,
+body.mentora-theme .chat-header #mentorMascot {
+  width: 36px;
+  height: 36px;
+  flex: 0 0 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  overflow: hidden;
+  background: transparent;
+  box-shadow: none;
+}
+body.mentora-theme .chat-header #mentorMascot img,
+.mentor-popup-header .mentor-popup-head {
+  width: 36px;
+  height: 36px;
+  object-fit: cover;
+  object-position: center 22%;
+  transform: none;
+  filter: none;
+}
+body.mentora-theme .input-container { align-items: center; }
+body.mentora-theme .input-container :is(.attach-button, .mic-button, .send-button) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex-shrink: 0;
+}
+body.mentora-theme .message-content pre {
+  white-space: pre;
+  overflow-x: auto;
+  overflow-wrap: normal;
+  scrollbar-width: thin;
+  scrollbar-color: #475569 #172033;
+}
+body.mentora-theme .message-content pre::-webkit-scrollbar { height: 6px; width: 6px; }
+body.mentora-theme .message-content pre::-webkit-scrollbar-track {
+  background: #172033;
+  border-radius: 8px;
+}
+body.mentora-theme .message-content pre::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  #floating-mentor #mentor-fab .mentor-launcher-mascot { animation: none; }
+  #floating-mentor #mentor-fab:is(:hover, :focus-visible) { transform: none; }
+  #floating-mentor #mentor-fab { transition: none; }
+}
+
+/* Keep the full silhouette visible while leaving room on smaller screens. */
+@media (max-width: 900px) {
+  #floating-mentor #mentor-fab { bottom: 20px; right: 20px; }
+  #floating-mentor #mentor-fab .mentor-launcher-mascot { height: 120px; }
+}
+@media (max-width: 600px) {
+  #floating-mentor #mentor-fab { bottom: 16px; right: 16px; }
+  #floating-mentor #mentor-fab .mentor-launcher-mascot { height: 92px; }
+}
+
+/* Shared, tightly cropped avatar for the header and replies. */
+body.mentora-theme .chat-header #mentorMascot,
+.mentor-popup-header .mentor-popup-head {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  overflow: visible;
+}
+body.mentora-theme .chat-header #mentorMascot img,
+.mentor-popup-header .mentor-popup-head {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+}
+.mentor-popup-header .mentor-popup-head { width: 42px; height: 42px; }
+body.mentora-theme .message.assistant .message-label::before,
+body.mentora-theme .mascot-typing:not([hidden])::before {
+  content: "" !important;
+  display: inline-block;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border: 0;
+  border-radius: 0;
+  background: transparent url("../mascot/mentora-clean-head.png") center / contain no-repeat;
+}
+
+/* Dashboard launcher speech bubble */
+#floating-mentor #mentor-fab {
+  right: 24px;
+  bottom: 24px;
+  width: auto;
+  height: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px 10px 10px;
+  border: 1px solid #53618b;
+  border-radius: 18px 18px 4px 18px;
+  background: #17243a;
+  color: #f1f5ff;
+  box-shadow: 0 6px 18px #0004;
+  text-align: left;
+}
+#floating-mentor #mentor-fab .mentor-launcher-mascot {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  object-fit: contain;
+  animation: none;
+  filter: none;
+}
+#floating-mentor #mentor-fab .mentor-bubble-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+#floating-mentor #mentor-fab .mentor-bubble-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+}
+#floating-mentor #mentor-fab .mentor-bubble-title svg {
+  width: 17px;
+  height: 17px;
+  color: #9da8ff;
+}
+#floating-mentor #mentor-fab .mentor-bubble-quote {
+  font-size: 12px;
+  font-weight: 400;
+  color: #c1cce0;
+}
+#floating-mentor #mentor-fab:is(:hover, :focus-visible) {
+  background: #202e49;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px #0005;
+}
+@media (max-width: 600px) {
+  #floating-mentor #mentor-fab { right: 12px; bottom: 12px; padding: 8px 10px; }
+  #floating-mentor #mentor-fab .mentor-launcher-mascot { width: 40px; height: 40px; flex-basis: 40px; }
+  #floating-mentor #mentor-fab .mentor-bubble-quote { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #floating-mentor #mentor-fab:is(:hover, :focus-visible) { transform: none; }
+}
+
+/* Compact horizontal dashboard launcher */
+#floating-mentor #mentor-fab {
+  width: auto;
+  height: 56px;
+  min-height: 0;
+  right: 24px;
+  bottom: 24px;
+  padding: 6px 14px 6px 7px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #59679a;
+  border-radius: 999px;
+  background: #17243a;
+  box-shadow: 0 4px 14px #0004;
+}
+#floating-mentor #mentor-fab .mentor-launcher-mascot {
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  object-fit: contain;
+}
+#floating-mentor #mentor-fab .mentor-bubble-title {
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5ff;
+  white-space: nowrap;
+}
+#floating-mentor #mentor-fab .mentor-bubble-title svg { display: none; }
+#floating-mentor #mentor-fab:is(:hover, :focus-visible) {
+  background: #202e49;
+  border-color: #929cf4;
+  transform: translateY(-2px);
+  box-shadow: 0 6px 18px #0005;
+}
+#floating-mentor #mentor-fab:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 3px;
+}
+@media (max-width: 600px) {
+  #floating-mentor #mentor-fab { right: 12px; bottom: 12px; height: 48px; padding: 4px 11px 4px 5px; }
+  #floating-mentor #mentor-fab .mentor-launcher-mascot { width: 36px; height: 36px; flex-basis: 36px; }
+  #floating-mentor #mentor-fab .mentor-bubble-title { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #floating-mentor #mentor-fab:is(:hover, :focus-visible) { transform: none; }
+}
+
+/* Keep the complete avatar inside the launcher padding. */
+#floating-mentor #mentor-fab {
+  box-sizing: border-box;
+  height: 56px;
+  padding: 7px 16px 7px 9px;
+  overflow: hidden;
+}
+#floating-mentor #mentor-fab .mentor-launcher-mascot {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  min-width: 0;
+  max-width: 38px;
+  flex: 0 0 38px;
+  object-fit: contain;
+  object-position: center;
+  transform: none;
+}
+@media (max-width: 600px) {
+  #floating-mentor #mentor-fab { height: 48px; padding: 5px 11px 5px 6px; }
+  #floating-mentor #mentor-fab .mentor-launcher-mascot {
+    width: 34px; height: 34px; max-width: 34px; flex-basis: 34px;
+  }
+}

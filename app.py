@@ -6,7 +6,7 @@ from io import BytesIO
 
 from config import Config
 from database import init_db, SessionLocal
-from models import User, ProjectIdea, AgentLog, ProgressUpdate, ProjectTask
+from models import User, ProjectIdea, AgentLog, ProgressUpdate, ProjectTask, ChatThread
 from agents.orchestrator import AgentOrchestrator
 from progress.routes import progress_bp
 from agents.documentation_agent import DocumentationAgent
@@ -26,6 +26,7 @@ from faculty.routes import faculty_bp
 from faculty.mentoring import mentoring_bp
 from faculty.workspace import workspace_bp
 from faculty.notifications import notifications_bp
+from chat_workspace import chat_workspace_bp
 
 
 
@@ -39,6 +40,7 @@ app.register_blueprint(faculty_bp)
 app.register_blueprint(mentoring_bp)
 app.register_blueprint(workspace_bp)
 app.register_blueprint(notifications_bp)
+app.register_blueprint(chat_workspace_bp)
 
 orchestrator = AgentOrchestrator(mode=Config.AGENT_MODE)
 documentation_agent = DocumentationAgent()
@@ -1300,6 +1302,14 @@ def mentor_chat(project_id):
                 "error": "Invalid request"
             }), 400
 
+        thread_id = data.get("thread_id")
+        if thread_id is not None and (
+            type(thread_id) is not int or not db.query(ChatThread).filter_by(
+                id=thread_id, project_id=project_id, user_id=user.id
+            ).first()
+        ):
+            return jsonify(success=False, error="Conversation not found"), 404
+
         question = data.get("message", "")
 
         if not isinstance(question, str) or not question.strip():
@@ -1348,6 +1358,7 @@ def mentor_chat(project_id):
                 if result.get("success"):
                     memory.save_conversation(
                         db=db,
+                        thread_id=thread_id,
                         project_id=project_id,
                         user_id=user_id,
                         question=(
@@ -1388,6 +1399,7 @@ def mentor_chat(project_id):
         context["project_progress"] = project_progress
         recent_history = memory.load_history(
             db=db,
+            thread_id=thread_id,
             project_id=project_id,
             user_id=user_id,
             limit=10
@@ -1494,6 +1506,7 @@ def mentor_chat(project_id):
 
             memory.save_conversation(
                 db=db,
+                        thread_id=thread_id,
                 project_id=project_id,
                 user_id=user_id,
                 question=question,
@@ -1650,6 +1663,7 @@ def mentor_chat(project_id):
 
                 memory.save_conversation(
                     db=db,
+                        thread_id=thread_id,
                     project_id=project_id,
                     user_id=user_id,
                     question=question,
@@ -1700,6 +1714,7 @@ def mentor_chat(project_id):
 
             memory.save_conversation(
                 db=db,
+                        thread_id=thread_id,
                 project_id=project_id,
                 user_id=user_id,
                 question=question,
@@ -1714,85 +1729,22 @@ def mentor_chat(project_id):
 
         db.close()
 
-        matched_task_ids = []
-
         if action == "update_progress":
-
-            try:
-                matcher = ChatbotTaskMatcher()
-
-                matched_task_ids = matcher.identify_completed_tasks(
-                    message=resolved_instruction,
-                    tasks=tasks
-                )
-
-            except Exception:
-                app.logger.exception(
-                    "Chatbot task matching failed"
-                )
-
-        if matched_task_ids:
-
-            update_result = progress_handler.complete_tasks(
-                db=db,
-                project_id=project_id,
-                user_id=user_id,
-                task_ids=matched_task_ids
-            )
-
-            response_parts = []
-
-            if update_result["completed_tasks"]:
-
-                response_parts.append(
-                    "Great work! I have updated your progress tracker."
-                )
-
-                for title in update_result["completed_tasks"]:
-                    response_parts.append(
-                        f"- Completed: {title}"
-                    )
-
-            if update_result["already_completed"]:
-
-                response_parts.append(
-                    "The following tasks were already completed:"
-                )
-
-                for title in update_result["already_completed"]:
-                    response_parts.append(f"- {title}")
-
-            progress = update_result["progress"]
-
-            response_parts.append(
-                f"Your overall project progress is now "
-                f"{progress['completion_percentage']}%."
-            )
-
-            response_parts.append(
-                f"Completed tasks: "
-                f"{progress['completed_tasks']}/"
-                f"{progress['total_tasks']}"
-            )
-
-            response = "\n\n".join(response_parts)
-
-            memory.save_conversation(
-                db=db,
-                project_id=project_id,
-                user_id=user_id,
-                question=question,
-                response=response
-            )
-
-            return jsonify({
-                "success": True,
-                "response": response,
-                "progress_updated": bool(
-                    update_result["completed_tasks"]
-                ),
-                "progress": progress
-            })
+            matcher = ChatbotTaskMatcher()
+            updates = matcher.identify_status_updates(resolved_instruction, tasks)
+            result = progress_handler.apply_status_updates(db, project_id, user_id, updates)
+            changes = result["changes"]
+            if changes:
+                lines = ["Your task tracker and weekly reports have been updated."]
+                lines.extend(f"- {c['status'].replace('_', ' ').title()}: {c['title']} (Week {c['week']})" for c in changes)
+                lines.append(f"Overall progress: {result['progress']['completion_percentage']}%.")
+                response = "\n".join(lines)
+            else:
+                response = "I couldn't identify a new, clear task status change. Please mention the task name and whether it is completed or in progress."
+            memory.save_conversation(db=db, thread_id=thread_id, project_id=project_id,
+                                     user_id=user_id, question=question, response=response)
+            return jsonify({"success": True, "response": response,
+                            "progress_updated": bool(changes), "progress": result["progress"]})
 
         context = collector.collect(
             db=db,
@@ -1802,6 +1754,7 @@ def mentor_chat(project_id):
 
         history = memory.load_history(
             db=db,
+            thread_id=thread_id,
             project_id=project_id,
             user_id=user_id
         )
@@ -1818,6 +1771,7 @@ def mentor_chat(project_id):
 
         memory.save_conversation(
             db=db,
+                        thread_id=thread_id,
             project_id=project_id,
             user_id=user_id,
             question=question,

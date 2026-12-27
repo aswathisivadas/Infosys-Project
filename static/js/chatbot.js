@@ -18,91 +18,127 @@ const newChatButton = document.getElementById("newChatButton");
 const chatHistoryButton = document.getElementById("chatHistoryButton");
 const chatSessionList = document.getElementById("chatSessionList");
 
-let activeSession = 0;
-let savedHistory = [];
+let activeThreadId = null;
+let chatThreads = [];
+const projectSelect = document.getElementById("chatProjectSelect");
+const threadUrl = `${apiUrl}/threads`;
 
-let chatSessions = [
-    {
-        title: "Previous conversation",
-        startId: 0
-    }
-];
+async function chatWorkspaceRequest(url, options) {
+    const response = await fetch(url, { cache: "no-store", ...options });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || "Unable to load conversations.");
+    return data;
+}
 
 function renderSessionList() {
-
     chatSessionList.replaceChildren();
-
-    chatSessions.forEach((session, index) => {
-
+    if (!chatThreads.length) {
+        const empty = document.createElement("p");
+        empty.className = "chat-thread-empty";
+        empty.textContent = "No saved chats yet.";
+        chatSessionList.append(empty);
+        return;
+    }
+    let previousGroup = "";
+    const today = new Date();
+    chatThreads.forEach(thread => {
+        const date = new Date(thread.updated_at);
+        const age = (today - date) / 86400000;
+        const group = date.toDateString() === today.toDateString() ? "Today"
+            : age < 7 ? "Previous 7 days" : "Earlier";
+        if (group !== previousGroup) {
+            const heading = document.createElement("p");
+            heading.className = "chat-thread-group";
+            heading.textContent = group;
+            chatSessionList.append(heading);
+            previousGroup = group;
+        }
         const button = document.createElement("button");
-
         button.type = "button";
-
-        button.textContent =
-            (index === activeSession ? "● " : "") +
-            session.title;
-
+        button.textContent = thread.title;
+        button.title = thread.title;
+        button.setAttribute("aria-current", String(thread.id === activeThreadId));
         button.addEventListener("click", async () => {
-
             if (isSending || isLoadingHistory) return;
-
-            activeSession = index;
-
+            activeThreadId = thread.id;
             await loadHistory();
-
             renderSessionList();
-
-            chatSessionList.hidden = true;
+            if (window.matchMedia("(max-width: 949px)").matches || document.body.classList.contains("chat-embedded"))
+                chatSessionList.hidden = true;
+            chatHistoryButton.setAttribute("aria-expanded", String(!chatSessionList.hidden));
         });
-
-        chatSessionList.appendChild(button);
+        chatSessionList.append(button);
     });
 }
 
-chatHistoryButton.addEventListener("click", () => {
-
+async function refreshChatThreads(selectLatest = false) {
+    const data = await chatWorkspaceRequest(threadUrl);
+    chatThreads = data.threads;
+    if (selectLatest && activeThreadId === null) activeThreadId = chatThreads[0]?.id ?? null;
     renderSessionList();
+}
 
-    chatSessionList.hidden = !chatSessionList.hidden;
+async function ensureChatThread(question) {
+    if (activeThreadId !== null) return;
+    const data = await chatWorkspaceRequest(threadUrl, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: question })
+    });
+    activeThreadId = data.thread.id;
+    chatThreads.unshift(data.thread);
+    renderSessionList();
+}
+
+chatHistoryButton.addEventListener("click", async () => {
+    if (isSending) return;
+    try {
+        await refreshChatThreads();
+        chatSessionList.hidden = !chatSessionList.hidden;
+        chatHistoryButton.setAttribute("aria-expanded", String(!chatSessionList.hidden));
+    } catch (error) { alert(error.message); }
 });
 
-newChatButton.addEventListener("click", async () => {
-
+newChatButton.addEventListener("click", () => {
     if (isSending || isLoadingHistory) return;
-
-    const loaded = await loadHistory();
-
-    if (!loaded) return;
-
-    const latestId = savedHistory.reduce(
-        (max, message) =>
-            Math.max(max, Number(message.id) || 0),
-        0
-    );
-
-    const lastSession = chatSessions[chatSessions.length - 1];
-
-    if (lastSession.startId !== latestId + 1) {
-
-        chatSessions.push({
-            title: "Conversation " + (chatSessions.length + 1),
-            startId: latestId + 1
-        });
-    }
-
-    activeSession = chatSessions.length - 1;
-
-    chatMessages.querySelectorAll(".message")
-        .forEach(message => message.remove());
-
+    activeThreadId = null;
+    chatMessages.querySelectorAll(".message").forEach(message => message.remove());
     welcomeMessage.hidden = false;
-
     chatSessionList.hidden = true;
-
+    chatHistoryButton.setAttribute("aria-expanded", "false");
     renderSessionList();
-
     messageInput.focus();
 });
+
+async function initializeChatWorkspace() {
+    if (projectSelect) {
+        try {
+            const data = await chatWorkspaceRequest("/api/chat-workspace/projects");
+            projectSelect.replaceChildren();
+            data.projects.forEach(project => {
+                const option = document.createElement("option");
+                option.value = project.id;
+                option.textContent = project.title;
+                option.selected = String(project.id) === String(projectId);
+                projectSelect.append(option);
+            });
+        } catch (error) { console.error(error); }
+        projectSelect.addEventListener("change", () => {
+            if (isSending || isLoadingHistory) { projectSelect.value = projectId; return; }
+            const id = projectSelect.value;
+            const embedded = document.body.classList.contains("chat-embedded");
+            if (embedded && window.parent !== window) {
+                window.parent.postMessage({ type: "MENTOR_CHAT_PROJECT", projectId: id }, window.location.origin);
+            }
+            window.location.href = `/project/${encodeURIComponent(id)}/chatbot${embedded ? "?embedded=1" : ""}`;
+        });
+    }
+    try { await refreshChatThreads(true); }
+    catch (error) { console.error(error); }
+    const compact = document.body.classList.contains("chat-embedded") || window.innerWidth < 950;
+    chatSessionList.hidden = compact;
+    chatHistoryButton.setAttribute("aria-expanded", String(!compact));
+}
+
 // Voice-to-text functionality
 
 const micButton = document.getElementById("micButton");
@@ -623,6 +659,7 @@ function renderConfirmation(container, data) {
                         ? "Confirm revision"
                         : "Cancel revision",
                     confirmation_id: data.confirmation_id,
+                    thread_id: activeThreadId,
                     approved: approved
                 })
 
@@ -809,6 +846,7 @@ async function requestWeeklyCheckin() {
         const data = await response.json();
 
         if (response.ok && data.success && data.generated) {
+            await refreshChatThreads(activeThreadId === null);
             await loadHistory();
         }
 
@@ -822,89 +860,36 @@ async function requestWeeklyCheckin() {
     }
 }
 async function loadHistory() {
-
-    if (isSending || isLoadingHistory) return;
-
+    if (isSending || isLoadingHistory) return false;
     isLoadingHistory = true;
     sendButton.disabled = true;
-
     try {
-
-        const response = await fetch(
-            `${apiUrl}/history`,
-            { cache: "no-store" }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(
-                data.error || "Unable to load history"
-            );
-        }
-        chatMessages.querySelectorAll(".message")
-            .forEach(message => message.remove());
-
-                savedHistory = data.history;
-
-        const session = chatSessions[activeSession];
-        const nextSession = chatSessions[activeSession + 1];
-
-        const visibleHistory = savedHistory.filter(message => {
-
-            const id = Number(message.id);
-
-            return id >= session.startId &&
-                (!nextSession || id < nextSession.startId);
-        });
-
-        welcomeMessage.hidden = visibleHistory.length > 0;
-
-        visibleHistory.forEach(message => {
-
-            const element = addMessage(
-                message.role,
-                message.content
-            );
-
+        const data = activeThreadId === null ? { history: [] }
+            : await chatWorkspaceRequest(`${threadUrl}/${activeThreadId}`);
+        chatMessages.querySelectorAll(".message").forEach(message => message.remove());
+        welcomeMessage.hidden = data.history.length > 0;
+        data.history.forEach(message => {
+            const element = addMessage(message.role, message.content);
             if (message.actions) {
-
-                renderChatActions(
-                    element,
-                    message.actions
-                );
-
+                renderChatActions(element, message.actions);
                 if (message.actions.revision_status) {
-
                     const status = document.createElement("p");
-
-                    status.textContent =
-                        message.actions.revision_status;
-
-                    status.style.fontWeight = "600";
-
+                    status.textContent = message.actions.revision_status;
                     element.appendChild(status);
                 }
-
             }
-
         });
-
         return true;
-
     } catch (error) {
-
         console.error(error);
-
-        alert("Unable to load previous conversations.");
-
+        alert("Unable to load this conversation.");
+        return false;
     } finally {
-
         isLoadingHistory = false;
         sendButton.disabled = isSending;
-
     }
 }
+
 // Send a message to the chatbot
 
 async function sendMessage() {
@@ -913,17 +898,6 @@ async function sendMessage() {
 
     if (!question || isSending || sendButton.disabled) {
         return;
-    }
-
-    if (activeSession !== chatSessions.length - 1) {
-
-        activeSession = chatSessions.length - 1;
-
-        const loaded = await loadHistory();
-
-        if (!loaded) return;
-
-        renderSessionList();
     }
 
     isSending = true;
@@ -941,6 +915,7 @@ async function sendMessage() {
     scrollToBottom();
 
     try {
+        await ensureChatThread(question);
 
         const response = await fetch(apiUrl, {
 
@@ -951,7 +926,8 @@ async function sendMessage() {
             },
 
             body: JSON.stringify({
-                message: question
+                message: question,
+                thread_id: activeThreadId
             })
 
         });
@@ -970,6 +946,7 @@ async function sendMessage() {
 );
 
 renderChatActions(assistantMessage, data);
+        refreshChatThreads().catch(error => console.error("Could not refresh chat list", error));
 
     } catch (error) {
 
@@ -1068,6 +1045,7 @@ document.querySelectorAll(".suggestion").forEach(button => {
 
 async function initializeChatbot() {
 
+    await initializeChatWorkspace();
     await loadHistory();
 
     await requestWeeklyCheckin();
@@ -1099,6 +1077,7 @@ window.addEventListener("pageshow", event => {
 
 const attachButton = document.getElementById("attachButton");
 const pdfInput = document.getElementById("pdfInput");
+const attachButtonMarkup = attachButton.innerHTML;
 
 attachButton.addEventListener("click", () => {
     pdfInput.click();
@@ -1164,7 +1143,7 @@ pdfInput.addEventListener("change", async () => {
     } finally {
 
         attachButton.disabled = false;
-        attachButton.textContent = "📎";
+        attachButton.innerHTML = attachButtonMarkup;
         pdfInput.value = "";
 
     }

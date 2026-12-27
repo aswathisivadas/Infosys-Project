@@ -360,6 +360,8 @@ async function initStudentWorkspace() {
   await loadUserIdeas();
   const pageParams = new URLSearchParams(window.location.search);
 
+  if (pageParams.get("workspace") === "profile") activeWorkspaceTab = "profile";
+
   if (pageParams.get("workspace") === "studio") {
     activeWorkspaceTab = "studio";
 
@@ -401,6 +403,10 @@ function switchWorkspaceTab(tab) {
 }
 
 function openProfileSection() {
+  if (currentUser?.role === "faculty") {
+    window.location.href = "/faculty/profile";
+    return;
+  }
   if (currentUser && currentUser.role === "student" && currentUser.profile_completed) {
     switchWorkspaceTab("profile");
   }
@@ -913,13 +919,15 @@ function openDocumentationForActiveProject() {
 }
 function openChatbotForActiveProject() {
   const project = getActiveProject();
-
   if (!project) {
     alert("Select a submitted project first.");
     return;
   }
-
-  window.location.href = `/project/${project.id}/chatbot`;
+  const frame = document.getElementById("mentor-frame");
+  const popup = document.getElementById("mentor-popup");
+  const id = popup && !popup.hidden && frame?.dataset.dashboardProjectId === String(project.id)
+    ? frame.dataset.chatProjectId || project.id : project.id;
+  window.location.href = `/project/${id}/chatbot`;
 }
 
 function openProjectInStudio(projectId) {
@@ -1285,7 +1293,8 @@ function renderTimelineTab() {
   btn.disabled = false;
   btn.innerText = active.timeline ? "Regenerate Timeline" : "Generate Timeline";
   fullLink.href = `/project/${active.id}/timeline`;
-  fullLink.classList.remove("hidden");
+  fullLink.textContent = "View detailed timeline →";
+  fullLink.classList.add("hidden");
 
   const tl = active.timeline;
   if (!tl || !Array.isArray(tl.weeks)) {
@@ -1293,6 +1302,7 @@ function renderTimelineTab() {
     return;
   }
 
+  fullLink.classList.remove("hidden");
   const wrap = document.createElement("div");
   wrap.className = "space-y-4";
 
@@ -1328,62 +1338,6 @@ function renderTimelineTab() {
   wrap.appendChild(progressCard);
   loadEmbeddedProjectProgress(active.id);
 
-  const summaryCard = document.createElement("div");
-  summaryCard.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-2";
-  const heading = document.createElement("h4");
-  heading.className = "text-base font-bold text-white";
-  heading.innerText = `${tl.duration_weeks || tl.weeks.length}-Week Execution Roadmap`;
-  const summaryText = document.createElement("p");
-  summaryText.className = "text-xs text-slate-300 leading-relaxed";
-  summaryText.innerText = tl.summary || "";
-  summaryCard.append(heading, summaryText);
-  if (tl.assumptions && tl.assumptions.length) {
-    const assump = document.createElement("p");
-    assump.className = "text-[11px] text-slate-400";
-    assump.innerText = `Assumptions: ${tl.assumptions.join(" ")}`;
-    summaryCard.appendChild(assump);
-  }
-  wrap.appendChild(summaryCard);
-
-  const weeksGrid = document.createElement("div");
-  weeksGrid.className = "grid grid-cols-1 lg:grid-cols-2 gap-4";
-  tl.weeks.forEach((week) => {
-    const card = document.createElement("article");
-    card.className = "rounded-2xl border border-surface-border bg-surface-card p-5 space-y-3";
-
-    const title = document.createElement("h5");
-    title.className = "font-display text-base font-bold text-brand-200";
-    title.innerText = `Week ${week.week_number}: ${week.title}`;
-    card.appendChild(title);
-
-    const details = document.createElement("p");
-    details.className = "text-[11px] text-slate-400";
-    details.innerText =
-      `Effort: ${week.duration_days} days` +
-      (week.dependencies && week.dependencies.length
-        ? ` · Depends on week(s): ${week.dependencies.join(", ")}`
-        : " · No prerequisites");
-    card.appendChild(details);
-
-    [["Tasks", week.tasks], ["Deliverables", week.deliverables]].forEach(([label, items]) => {
-      const sec = document.createElement("div");
-      const h = document.createElement("h6");
-      h.className = "text-xs font-semibold text-white mb-1";
-      h.innerText = label;
-      const ul = document.createElement("ul");
-      ul.className = "list-disc pl-5 space-y-1 text-xs text-slate-300";
-      (items || []).forEach((val) => {
-        const li = document.createElement("li");
-        li.innerText = val;
-        ul.appendChild(li);
-      });
-      sec.append(h, ul);
-      card.appendChild(sec);
-    });
-    weeksGrid.appendChild(card);
-  });
-
-  wrap.appendChild(weeksGrid);
   container.appendChild(wrap);
 }
 
@@ -2388,8 +2342,9 @@ function toggleMentorWidget() {
     return;
   }
 
-  const chatbotUrl =
-    `/project/${project.id}/chatbot?embedded=1`;
+  const chatProjectId = frame.dataset.dashboardProjectId === String(project.id)
+    ? frame.dataset.chatProjectId || project.id : project.id;
+  const chatbotUrl = `/project/${chatProjectId}/chatbot?embedded=1`;
 
   if (frame.getAttribute("src") !== chatbotUrl) {
     frame.src = chatbotUrl;
@@ -2400,7 +2355,7 @@ function toggleMentorWidget() {
   frame.contentWindow?.postMessage(
     {
       type: "MENTOR_REFRESH_HISTORY",
-      projectId: String(project.id)
+      projectId: String(chatProjectId)
     },
     window.location.origin
   );
@@ -2593,3 +2548,15 @@ function renderTechnologyStackReport(report) {
 
   container.appendChild(reasoning);
 }
+
+
+// Remember the project selected inside the floating chat without changing the studio.
+window.addEventListener("message", event => {
+  const frame = document.getElementById("mentor-frame");
+  if (event.origin !== window.location.origin || event.source !== frame?.contentWindow ||
+      event.data?.type !== "MENTOR_CHAT_PROJECT") return;
+  const project = getActiveProject();
+  if (!project || !/^\d+$/.test(String(event.data.projectId))) return;
+  frame.dataset.dashboardProjectId = String(project.id);
+  frame.dataset.chatProjectId = String(event.data.projectId);
+});

@@ -1,7 +1,7 @@
 
 import json
 from datetime import datetime, timedelta
-from models import ChatMessage, ProjectIdea, AgentLog
+from models import ChatMessage, ChatThread, ProjectIdea, AgentLog
 
 
 class ChatbotMemory:
@@ -18,7 +18,7 @@ class ChatbotMemory:
 
     def save_conversation(
         self, db, project_id, user_id,
-        question, response, actions=None
+        question, response, actions=None, thread_id=None
     ):
 
         self.verify_project(db, project_id, user_id)
@@ -26,6 +26,7 @@ class ChatbotMemory:
         student_message = ChatMessage(
             project_idea_id=project_id,
             user_id=user_id,
+            thread_id=thread_id,
             role="student",
             content=question
         )
@@ -33,6 +34,7 @@ class ChatbotMemory:
         assistant_message = ChatMessage(
             project_idea_id=project_id,
             user_id=user_id,
+            thread_id=thread_id,
             role="assistant",
             content=response
         )
@@ -44,6 +46,13 @@ class ChatbotMemory:
             ])
 
             db.flush()
+            if thread_id is not None:
+                thread = db.query(ChatThread).filter_by(
+                    id=thread_id, project_id=project_id, user_id=user_id
+                ).first()
+                if not thread:
+                    raise ValueError("Conversation not found")
+                thread.updated_at = datetime.utcnow()
 
             if actions:
                 db.add(AgentLog(
@@ -63,23 +72,19 @@ class ChatbotMemory:
             raise
 
     def load_history(
-        self, db, project_id, user_id, limit=20
+        self, db, project_id, user_id, limit=20, thread_id=None
     ):
 
         self.verify_project(db, project_id, user_id)
 
-        query = (
-            db.query(ChatMessage)
-            .filter_by(
-                project_idea_id=project_id,
-                user_id=user_id
-            )
-            .order_by(ChatMessage.id.desc())
+        query = db.query(ChatMessage).filter_by(
+            project_idea_id=project_id, user_id=user_id
         )
-
+        if thread_id is not None:
+            query = query.filter(ChatMessage.thread_id == thread_id)
+        query = query.order_by(ChatMessage.id.desc())
         if limit is not None:
             query = query.limit(limit)
-
         messages = query.all()
         messages.reverse()
 

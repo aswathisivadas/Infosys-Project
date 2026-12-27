@@ -2,6 +2,7 @@
 
 from flask import Blueprint, current_app, jsonify, render_template, request
 
+from notification_periods import history_period, in_history_period, local_event_date, local_event_label
 from database import SessionLocal
 from faculty.mentoring import _current
 from models import (
@@ -95,27 +96,55 @@ def _activity_events(db, user, history=False):
 
 
 def _weekly_events(db, user, history=False):
-    if user.role != "faculty":
-        return []
     seen = {r.event_key for r in db.query(NotificationReceipt).filter_by(user_id=user.id)}
-    rows = db.query(ProgressUpdate, ProjectIdea, User).join(
+    query = db.query(ProgressUpdate, ProjectIdea, User).join(
         ProjectIdea, ProjectIdea.id == ProgressUpdate.project_id
-    ).join(User, User.id == ProjectIdea.user_id).join(
-        FacultyStudent, FacultyStudent.student_id == User.id
-    ).filter(FacultyStudent.faculty_id == user.id).order_by(ProgressUpdate.created_at.desc()).all()
+    ).join(User, User.id == ProjectIdea.user_id)
+    if user.role == "faculty":
+        query = query.join(FacultyStudent, FacultyStudent.student_id == User.id).filter(
+            FacultyStudent.faculty_id == user.id)
+    else:
+        query = query.filter(ProjectIdea.user_id == user.id)
     events = []
-    for update, project, student in rows:
+    for update, project, student in query.order_by(ProgressUpdate.created_at.desc()).all():
         key = f"weekly:{update.id}"
         if key in seen and not history:
             continue
+        faculty = user.role == "faculty"
         events.append({
             "key": key, "type": "activity", "icon": "progress", "read": key in seen,
             "title": f"Weekly report · {project.title}",
-            "preview": f"{student.name} submitted Week {update.week_number}.",
+            "preview": f"{student.name} submitted Week {update.week_number}." if faculty
+                       else f"Your Week {update.week_number} report was saved.",
             "created_at": update.created_at.isoformat() + "Z",
-            "href": f"/faculty/students/{student.id}?section=updates&project={project.id}",
+            "href": f"/faculty/students/{student.id}?section=updates&project={project.id}"
+                    if faculty else f"/project/{project.id}/timeline",
         })
     return events
+
+
+def _notification_feed(db, user):
+    """One ordered feed for the bell and history, including read entries."""
+    events = (_request_events(db, user, history=True)
+              + _activity_events(db, user, history=True)
+              + _weekly_events(db, user, history=True))
+    messages = db.query(MentoringMessage).filter(
+        getattr(MentoringMessage, user.role + "_id") == user.id,
+        MentoringMessage.sender_role != user.role,
+    ).all()
+    for row in messages:
+        other_id = row.student_id if user.role == "faculty" else row.faculty_id
+        other = db.query(User).filter_by(id=other_id).first()
+        events.append({
+            "key": f"message:{row.id}", "type": "message", "read": row.read_at is not None,
+            "title": f"Message from {other.name if other else 'Mentor'}",
+            "preview": (row.body or "")[:120], "created_at": row.created_at.isoformat() + "Z",
+            "href": f"/mentoring?person={other_id}",
+        })
+    for event in events:
+        event["display_date"] = local_event_date(event["created_at"])
+        event["display_label"] = local_event_label(event["created_at"])
+    return sorted(events, key=lambda event: (event["created_at"], event["key"]), reverse=True)
 
 
 @notifications_bp.route("/notifications")
@@ -125,27 +154,17 @@ def notification_history():
         user = _current(db)
         if not user or user.role not in ("student", "faculty"):
             return "", 302, {"Location": "/"}
-        events = _request_events(db, user, history=True) + _activity_events(db, user, history=True) + _weekly_events(db, user, history=True)
-        messages = db.query(MentoringMessage).filter(
-            getattr(MentoringMessage, user.role + "_id") == user.id,
-            MentoringMessage.sender_role != user.role,
-        ).all()
-        for row in messages:
-            other_id = row.student_id if user.role == "faculty" else row.faculty_id
-            other = db.query(User).filter_by(id=other_id).first()
-            events.append({
-                "key": f"message:{row.id}", "type": "message", "read": row.read_at is not None,
-                "title": f"Message from {other.name if other else 'Mentor'}",
-                "preview": row.body[:120], "created_at": row.created_at.isoformat() + "Z",
-                "href": f"/mentoring?person={other_id}",
-            })
-        events.sort(key=lambda event: event["created_at"], reverse=True)
-        page = max(1, request.args.get("page", 1, type=int))
+        events = _notification_feed(db, user)
+        period = history_period(request.args.get("period"), request.args.get("date"))
+        events = [event for event in events if in_history_period(event["created_at"], period)]
         size = 30
+        page = min(max(1, request.args.get("page", 1, type=int)), max(1, (len(events) + size - 1) // size))
         start = (page - 1) * size
-        return render_template("notification_history.html", role=user.role,
-                               events=events[start:start + size], page=page,
-                               has_next=start + size < len(events))
+        context = dict(role=user.role, events=events[start:start + size], page=page,
+                       has_next=start + size < len(events), period=period)
+        if request.args.get("fragment") == "1":
+            return jsonify(success=True, html=render_template("partials/notification_history_results.html", **context))
+        return render_template("notification_history.html", **context)
     finally:
         db.close()
 
@@ -157,29 +176,13 @@ def notifications():
         user = _current(db)
         if not user or user.role not in ("student", "faculty"):
             return jsonify(success=False, error="Please sign in."), 401
-        incoming = db.query(MentoringMessage).filter(
-            getattr(MentoringMessage, user.role + "_id") == user.id,
-            MentoringMessage.sender_role != user.role,
-            MentoringMessage.read_at.is_(None),
-        )
-        unread = incoming.count()
-        rows = incoming.order_by(MentoringMessage.created_at.desc(), MentoringMessage.id.desc()).limit(30).all()
-        events = _request_events(db, user)
-        request_count = len(events)
-        activities = _activity_events(db, user) + _weekly_events(db, user)
-        events.extend(activities)
-        for row in rows:
-            other_id = row.student_id if user.role == "faculty" else row.faculty_id
-            other = db.query(User).filter_by(id=other_id).first()
-            events.append({
-                "key": f"message:{row.id}", "type": "message",
-                "title": f"Message from {other.name if other else 'Mentor'}",
-                "preview": row.body[:120], "created_at": row.created_at.isoformat() + "Z",
-                "href": f"/mentoring?person={other_id}",
-            })
-        events.sort(key=lambda e: e["created_at"], reverse=True)
-        return jsonify(success=True, unread_messages=unread, unread_requests=request_count,
-                       unread_activities=len(activities), total=unread + request_count + len(activities), items=events[:40])
+        events = _notification_feed(db, user)
+        unread = [event for event in events if not event["read"]]
+        return jsonify(success=True,
+                       unread_messages=sum(e["type"] == "message" for e in unread),
+                       unread_requests=sum(e["type"] == "request" for e in unread),
+                       unread_activities=sum(e["type"] == "activity" for e in unread),
+                       total=len(unread), items=events[:40])
     finally:
         db.close()
 

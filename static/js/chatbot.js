@@ -16,119 +16,132 @@ let isLoadingHistory = false;
 const chatHistoryButton = document.getElementById("chatHistoryButton");
 const chatSessionList = document.getElementById("chatSessionList");
 
-let activeSession = 0;
-let savedHistory = [];
-let chatSessions = [];
+let activeThreadId = null;
+let chatThreads = [];
+const projectSelect = document.getElementById("chatProjectSelect");
+const threadUrl = `${apiUrl}/threads`;
 
-function getSessionDate(timestamp) {
-    const date = timestamp
-        ? new Date(timestamp)
-        : new Date();
-
-    return date.toLocaleDateString("en-CA");
-}
-
-function buildDailySessions() {
-
-    const selectedDate =
-        chatSessions[activeSession]?.date;
-
-    const sessions = new Map();
-
-    savedHistory.forEach(message => {
-
-        const date = message.created_at
-            ? getSessionDate(message.created_at)
-            : "unknown";
-
-        if (!sessions.has(date)) {
-
-            sessions.set(date, {
-                date: date,
-                title: date === "unknown"
-                    ? "Older conversations"
-                    : new Date(message.created_at)
-                        .toLocaleDateString("en-GB", {
-                            day: "numeric",
-                            month: "short",
-                            year: "numeric"
-                        })
-            });
-        }
-    });
-
-    const today = getSessionDate();
-
-    if (!sessions.has(today)) {
-        sessions.set(today, {
-            date: today,
-            title: "Today"
-        });
-    }
-
-    sessions.get(today).title = "Today";
-
-    chatSessions = Array.from(sessions.values())
-        .filter(session => session.date !== today);
-
-    chatSessions.push(sessions.get(today));
-
-    const selectedIndex = chatSessions.findIndex(
-        session => session.date === selectedDate
-    );
-
-    activeSession = selectedIndex >= 0
-        ? selectedIndex
-        : chatSessions.length - 1;
-
-    renderSessionList();
+async function chatWorkspaceRequest(url, options) {
+    const response = await fetch(url, { cache: "no-store", ...options });
+    const data = await response.json();
+    if (!response.ok || !data.success) throw new Error(data.error || "Unable to load conversations.");
+    return data;
 }
 
 function renderSessionList() {
-
     chatSessionList.replaceChildren();
-
-    chatSessions.forEach((session, index) => {
-
+    if (!chatThreads.length) {
+        const empty = document.createElement("p");
+        empty.className = "chat-thread-empty";
+        empty.textContent = "No saved chats yet.";
+        chatSessionList.append(empty);
+        return;
+    }
+    let previousGroup = "";
+    const today = new Date();
+    chatThreads.forEach(thread => {
+        const date = new Date(thread.updated_at);
+        const age = (today - date) / 86400000;
+        const group = date.toDateString() === today.toDateString() ? "Today"
+            : age < 7 ? "Previous 7 days" : "Earlier";
+        if (group !== previousGroup) {
+            const heading = document.createElement("p");
+            heading.className = "chat-thread-group";
+            heading.textContent = group;
+            chatSessionList.append(heading);
+            previousGroup = group;
+        }
         const button = document.createElement("button");
-
         button.type = "button";
-
-        button.textContent =
-            (index === activeSession ? "● " : "") +
-            session.title;
-
+        button.textContent = thread.title;
+        button.title = thread.title;
+        button.setAttribute("aria-current", String(thread.id === activeThreadId));
         button.addEventListener("click", async () => {
-
             if (isSending || isLoadingHistory) return;
-
-            activeSession = index;
-
+            if (activeThreadId !== thread.id) {
+                activeDocumentId = null;
+                clearAttachment();
+            }
+            activeThreadId = thread.id;
             await loadHistory();
-
             renderSessionList();
-
-            setHistoryOpen(false);
+            if (window.matchMedia("(max-width: 949px)").matches || document.body.classList.contains("chat-embedded"))
+                chatSessionList.hidden = true;
+            chatHistoryButton.setAttribute("aria-expanded", String(!chatSessionList.hidden));
         });
-
-        chatSessionList.appendChild(button);
+        chatSessionList.append(button);
     });
 }
 
-function setHistoryOpen(open) {
-    chatSessionList.hidden = !open;
-
-    document.querySelector(".chat-container")
-        .classList.toggle("history-open", open);
-
-    chatHistoryButton.setAttribute("aria-expanded", String(open));
+async function refreshChatThreads(selectLatest = false) {
+    const data = await chatWorkspaceRequest(threadUrl);
+    chatThreads = data.threads;
+    if (selectLatest && activeThreadId === null) activeThreadId = chatThreads[0]?.id ?? null;
+    renderSessionList();
 }
 
-chatHistoryButton.addEventListener("click", () => {
+async function ensureChatThread(question) {
+    if (activeThreadId !== null) return;
+    const data = await chatWorkspaceRequest(threadUrl, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title: question })
+    });
+    activeThreadId = data.thread.id;
+    chatThreads.unshift(data.thread);
     renderSessionList();
-    setHistoryOpen(chatSessionList.hidden);
+}
+
+chatHistoryButton.addEventListener("click", async () => {
+    if (isSending) return;
+    try {
+        await refreshChatThreads();
+        chatSessionList.hidden = !chatSessionList.hidden;
+        chatHistoryButton.setAttribute("aria-expanded", String(!chatSessionList.hidden));
+    } catch (error) { alert(error.message); }
 });
 
+newChatButton.addEventListener("click", () => {
+    if (isSending || isLoadingHistory) return;
+    activeThreadId = null;
+    activeDocumentId = null;
+    clearAttachment();
+    chatMessages.querySelectorAll(".message").forEach(message => message.remove());
+    welcomeMessage.hidden = false;
+    chatSessionList.hidden = true;
+    chatHistoryButton.setAttribute("aria-expanded", "false");
+    renderSessionList();
+    messageInput.focus();
+});
+
+async function initializeChatWorkspace() {
+    if (projectSelect) {
+        try {
+            const data = await chatWorkspaceRequest("/api/chat-workspace/projects");
+            projectSelect.replaceChildren();
+            data.projects.forEach(project => {
+                const option = document.createElement("option");
+                option.value = project.id;
+                option.textContent = project.title;
+                option.selected = String(project.id) === String(projectId);
+                projectSelect.append(option);
+            });
+        } catch (error) { console.error(error); }
+        projectSelect.addEventListener("change", () => {
+            if (isSending || isLoadingHistory) { projectSelect.value = projectId; return; }
+            const id = projectSelect.value;
+            const embedded = document.body.classList.contains("chat-embedded");
+            if (embedded && window.parent !== window) {
+                window.parent.postMessage({ type: "MENTOR_CHAT_PROJECT", projectId: id }, window.location.origin);
+            }
+            window.location.href = `/project/${encodeURIComponent(id)}/chatbot${embedded ? "?embedded=1" : ""}`;
+        });
+    }
+    try { await refreshChatThreads(true); }
+    catch (error) { console.error(error); }
+    const compact = document.body.classList.contains("chat-embedded") || window.innerWidth < 950;
+    chatSessionList.hidden = compact;
+    chatHistoryButton.setAttribute("aria-expanded", String(!compact));
+}
 
 // Voice-to-text functionality
 
@@ -650,6 +663,7 @@ function renderConfirmation(container, data) {
                         ? "Confirm revision"
                         : "Cancel revision",
                     confirmation_id: data.confirmation_id,
+                    thread_id: activeThreadId,
                     approved: approved
                 })
 
@@ -836,6 +850,7 @@ async function requestWeeklyCheckin() {
         const data = await response.json();
 
         if (response.ok && data.success && data.generated) {
+            await refreshChatThreads(activeThreadId === null);
             await loadHistory();
         }
 
@@ -849,91 +864,36 @@ async function requestWeeklyCheckin() {
     }
 }
 async function loadHistory() {
-
-    if (isSending || isLoadingHistory) return;
-
+    if (isSending || isLoadingHistory) return false;
     isLoadingHistory = true;
     sendButton.disabled = true;
-
     try {
-
-        const response = await fetch(
-            `${apiUrl}/history`,
-            { cache: "no-store" }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(
-                data.error || "Unable to load history"
-            );
-        }
-        chatMessages.querySelectorAll(".message")
-            .forEach(message => message.remove());
-
-        savedHistory = data.history;
-
-        buildDailySessions();
-
-        const session = chatSessions[activeSession];
-
-        const visibleHistory = savedHistory.filter(message => {
-
-            const date = message.created_at
-                ? getSessionDate(message.created_at)
-                : "unknown";
-
-            return date === session.date;
-        });
-
-        welcomeMessage.hidden = visibleHistory.length > 0;
-
-        visibleHistory.forEach(message => {
-
-            const element = addMessage(
-                message.role,
-                message.content
-            );
-
+        const data = activeThreadId === null ? { history: [] }
+            : await chatWorkspaceRequest(`${threadUrl}/${activeThreadId}`);
+        chatMessages.querySelectorAll(".message").forEach(message => message.remove());
+        welcomeMessage.hidden = data.history.length > 0;
+        data.history.forEach(message => {
+            const element = addMessage(message.role, message.content);
             if (message.actions) {
-
-                renderChatActions(
-                    element,
-                    message.actions
-                );
-
+                renderChatActions(element, message.actions);
                 if (message.actions.revision_status) {
-
                     const status = document.createElement("p");
-
-                    status.textContent =
-                        message.actions.revision_status;
-
-                    status.style.fontWeight = "600";
-
+                    status.textContent = message.actions.revision_status;
                     element.appendChild(status);
                 }
-
             }
-
         });
-
         return true;
-
     } catch (error) {
-
         console.error(error);
-
-        alert("Unable to load previous conversations.");
-
+        alert("Unable to load this conversation.");
+        return false;
     } finally {
-
         isLoadingHistory = false;
         sendButton.disabled = isSending;
-
     }
 }
+
 // Send a message to the chatbot
 
 async function sendMessage() {
@@ -942,17 +902,6 @@ async function sendMessage() {
 
     if (!question || isSending || sendButton.disabled) {
         return;
-    }
-
-    if (activeSession !== chatSessions.length - 1) {
-
-        activeSession = chatSessions.length - 1;
-
-        const loaded = await loadHistory();
-
-        if (!loaded) return;
-
-        renderSessionList();
     }
 
     isSending = true;
@@ -1043,6 +992,7 @@ async function sendMessage() {
     scrollToBottom();
 
     try {
+        await ensureChatThread(question);
 
         const response = await fetch(apiUrl, {
 
@@ -1054,10 +1004,11 @@ async function sendMessage() {
 
             body: JSON.stringify({
                 message: question,
+                thread_id: activeThreadId,
                 document_id: activeDocumentId
             })
 
-        });     
+        });
 
         const data = await response.json();
 
@@ -1073,6 +1024,7 @@ async function sendMessage() {
 );
 
 renderChatActions(assistantMessage, data);
+        refreshChatThreads().catch(error => console.error("Could not refresh chat list", error));
 
     } catch (error) {
 
@@ -1171,6 +1123,7 @@ document.querySelectorAll(".suggestion").forEach(button => {
 
 async function initializeChatbot() {
 
+    await initializeChatWorkspace();
     await loadHistory();
 
     await requestWeeklyCheckin();
@@ -1202,6 +1155,7 @@ window.addEventListener("pageshow", event => {
 
 const attachButton = document.getElementById("attachButton");
 const pdfInput = document.getElementById("pdfInput");
+const attachButtonMarkup = attachButton.innerHTML;
 
 const attachmentPreview = document.getElementById("attachmentPreview");
 const attachmentName = document.getElementById("attachmentName");

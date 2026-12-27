@@ -149,8 +149,9 @@ generate_documentation:
     without requesting generation are general_chat.
 update_progress:
 The student explicitly reports that an existing
-project task has been successfully completed.
-This action changes a pending task to completed.
+project task has been completed or is currently in progress.
+Use this for explicit reports of starting or working on an existing task as well
+as completing it. Questions, plans and hypothetical statements are general_chat.
 
 reopen_tasks:
 The student requests to reverse a previous task

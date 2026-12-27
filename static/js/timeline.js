@@ -329,7 +329,11 @@ async function submitProgressReport(event) {
     });
     document.getElementById("progress-report-form").reset();
     showMessage("report-form-message", "Your weekly report has been saved.");
-    await loadProgressReports();
+    document.getElementById("report-dialog").close();
+    document.getElementById("report-toast").textContent = "Your weekly report has been saved.";
+    await loadProgressReports().catch(() => {
+      document.getElementById("report-toast").textContent = "Report saved. Refresh to see the latest reports.";
+    });
   } catch (error) {
     showMessage("report-form-message", error.message || "Could not submit the report.", true);
   } finally {
@@ -390,5 +394,25 @@ function addReportText(parent, label, value) {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const dialog = document.getElementById("report-dialog");
+  document.getElementById("open-report-dialog")?.addEventListener("click", () => {
+    document.getElementById("report-form-message").textContent = "";
+    dialog.showModal();
+  });
+  document.getElementById("close-report-dialog")?.addEventListener("click", () => dialog.close());
+  dialog?.addEventListener("click", event => {
+    if (event.target === dialog) {
+      const bounds = dialog.getBoundingClientRect();
+      if (event.clientX < bounds.left || event.clientX > bounds.right ||
+          event.clientY < bounds.top || event.clientY > bounds.bottom) dialog.close();
+    }
+  });
   document.getElementById("progress-report-form")?.addEventListener("submit", submitProgressReport);
+});
+
+window.addEventListener("focus", () => {
+  if (currentProjectId) {
+    loadProgressReports().catch(() => {});
+    loadProjectProgress().catch(() => {});
+  }
 });

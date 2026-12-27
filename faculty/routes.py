@@ -1,12 +1,38 @@
 """Faculty roster and monitoring views."""
 
-from flask import Blueprint, jsonify, request, session
+from flask import Blueprint, jsonify, request, session, render_template, redirect, url_for
 
 from database import SessionLocal
 from faculty.monitoring import build_monitoring_projects
 from models import FacultyNote, FacultyStudent, MentoringMessage, ProjectIdea, User
 
 faculty_bp = Blueprint("faculty", __name__)
+
+
+@faculty_bp.route("/faculty/profile", methods=["GET", "POST"])
+def edit_profile():
+    db = SessionLocal()
+    try:
+        faculty = _faculty(db)
+        if not faculty:
+            return redirect("/")
+        errors = {}
+        fields = ("name", "department", "institution", "degree")
+        values = {field: getattr(faculty, field) or "" for field in fields}
+        if request.method == "POST":
+            values = {field: request.form.get(field, "").strip() for field in fields}
+            for field, value in values.items():
+                if len(value) > 120 or (field == "name" and not value):
+                    errors[field] = "Enter a name of up to 120 characters." if field == "name" else "Use up to 120 characters."
+            if not errors:
+                for field, value in values.items():
+                    setattr(faculty, field, value)
+                db.commit()
+                return redirect(url_for("faculty.edit_profile", saved="1"))
+        return render_template("faculty_profile.html", values=values, errors=errors,
+                               email=faculty.email, saved=request.args.get("saved") == "1")
+    finally:
+        db.close()
 
 
 def _faculty(db):

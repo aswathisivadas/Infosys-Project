@@ -29,6 +29,12 @@ def init_db():
     Base.metadata.create_all(bind=engine)
 
     # --------------------------------------------------------
+    # Existing installations predate named chat conversations.
+    chat_columns = {column["name"] for column in inspect(engine).get_columns("chat_messages")}
+    if "thread_id" not in chat_columns:
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE chat_messages ADD COLUMN thread_id INTEGER REFERENCES chat_threads(id)"))
+
     # PROJECT IDEAS TABLE MIGRATIONS
     # --------------------------------------------------------
 

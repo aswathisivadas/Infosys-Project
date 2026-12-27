@@ -5,6 +5,7 @@ from flask import Blueprint, request, jsonify, session, current_app
 from sqlalchemy.exc import IntegrityError
 
 from database import SessionLocal
+from agents.chatbot_activity import record_chatbot_activity
 from models import User, ProjectIdea, ProjectTask, ProgressUpdate
 
 
@@ -233,14 +234,13 @@ def update_task_status(project_id, task_id):
                 "error": "Task not found."
             }), 404
 
-        task.status = new_status
-
-        task.completed_at = (
-            datetime.utcnow()
-            if new_status == "completed"
-            else None
-        )
-
+        if task.status != new_status:
+            task.status = new_status
+            task.completed_at = datetime.utcnow() if new_status == "completed" else None
+            record_chatbot_activity(
+                db, project.id, user.id, "progress",
+                f"Task status changed to {new_status.replace('_', ' ')}: {task.task_title}"
+            )
         db.commit()
         db.refresh(task)
 

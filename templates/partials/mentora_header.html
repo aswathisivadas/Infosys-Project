@@ -6,7 +6,6 @@
     <div class="mentora-header-tools">
     <nav class="mentora-header-nav" aria-label="Workspace navigation">
       <a href="/">Dashboard</a>
-      <a href="/mentoring" {% if view == 'messages' %}aria-current="page"{% endif %}>Messages</a>
       <a href="/supervision" {% if view == 'supervision' %}aria-current="page"{% endif %}>Supervision</a>
     </nav>
     {% include 'partials/notification_center.html' %}

@@ -1,0 +1,178 @@
+
+/* Mascot artwork for the mentor chat. */
+.chat-header .mascot-icon,
+.welcome-message .mascot-hero {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+  font-size: initial;
+  overflow: visible;
+  animation: none;
+}
+.chat-header .mascot-icon::after,
+.welcome-message .mascot-hero::after { content: none; }
+.chat-header .mascot-icon {
+  width: 56px;
+  height: 56px;
+  display: grid;
+  place-items: center;
+  border-radius: 0;
+}
+.mascot-icon img, .mascot-hero img, .mascot-typing img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.welcome-message .mascot-hero {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: clamp(110px, 19vw, 175px);
+  height: clamp(110px, 19vw, 175px);
+  margin: 0 auto 12px;
+}
+.mascot-hero img {
+  animation: mentor-bob 3.8s ease-in-out infinite;
+  filter: drop-shadow(0 8px 12px #38bdf82a);
+}
+@keyframes mentor-bob {
+  0%, 100% { transform: translateY(0) rotate(-1deg); }
+  50% { transform: translateY(-6px) rotate(1deg); }
+}
+.mascot-typing:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mascot-typing img {
+  width: 42px;
+  height: 44px;
+  margin-right: 5px;
+  animation: mentor-bob 2s ease-in-out infinite;
+}
+.message.assistant .message-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.message.assistant .message-label::before {
+  content: "";
+  width: 26px;
+  height: 26px;
+  background: url("../mascot/wink.png") center / contain no-repeat;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mascot-hero img, .mascot-typing img { animation: none; }
+}
+@media (max-width: 600px) {
+  .chat-header .mascot-icon { width: 44px; height: 44px; }
+  .welcome-message .mascot-hero { width: 112px; height: 112px; }
+}
+
+
+/* Dashboard launcher and conversation appearance */
+#mentor-fab {
+  width: 80px;
+  height: 80px;
+  right: 22px;
+  bottom: 20px;
+  padding: 3px;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 50% 35%, #365c8a, #243653 70%);
+  border: 1px solid #6aa6d7;
+  box-shadow: 0 6px 22px #0c1d4060, 0 0 0 4px #60a5fa20;
+  transition: transform .2s ease, box-shadow .2s ease;
+}
+#mentor-fab:hover {
+  transform: translateY(-3px) scale(1.04);
+  box-shadow: 0 9px 26px #0c1d4070, 0 0 0 5px #60a5fa30;
+}
+#mentor-fab:focus-visible { outline: 3px solid #67e8f9; outline-offset: 4px; }
+.mentor-launcher-mascot {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  animation: mentor-bob 3.8s ease-in-out infinite;
+}
+.mentor-popup-header > span {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+}
+.mentor-popup-mascot { width: 32px; height: 32px; object-fit: contain; }
+#mentor-popup { bottom: 112px; }
+
+/* Keep the existing message controls and content in their normal flow. */
+.mentora-theme .chat-messages {
+  background-color: var(--mentora-input);
+  background-image: radial-gradient(var(--mentora-line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.mentora-theme .message { margin-bottom: 15px; }
+.mentora-theme .message-label {
+  font-size: 11px;
+  margin-bottom: 4px;
+  color: var(--mentora-muted);
+}
+.mentora-theme .message-content {
+  padding: 10px 15px;
+  line-height: 1.55;
+  border: 1px solid var(--mentora-line);
+  box-shadow: 0 2px 5px #00000012;
+  max-width: min(85%, 720px);
+}
+.mentora-theme .assistant .message-content {
+  background: var(--mentora-card);
+  color: var(--mentora-text);
+  border-radius: 16px 16px 16px 4px;
+}
+.mentora-theme .student .message-content {
+  background: linear-gradient(125deg, #2563eb, #4f46e5);
+  color: #fff;
+  border-color: #4f67d9;
+  border-radius: 16px 16px 4px 16px;
+}
+.mentora-theme .assistant .message-content :is(h1,h2,h3,h4,h5,h6) {
+  color: var(--mentora-text);
+}
+.mentora-theme .assistant .message-content a { color: var(--mentora-accent); }
+.mentora-theme .message-content p { margin: 4px 0; }
+.mentora-theme .chat-footer {
+  background: var(--mentora-card);
+  border-color: var(--mentora-line);
+}
+.mentora-theme .input-container {
+  background: var(--mentora-input);
+  border-color: var(--mentora-line);
+  border-radius: 22px;
+}
+.mentora-theme #messageInput { color: var(--mentora-text); }
+.mentora-theme .chat-header .mascot-icon,
+.mentora-theme .welcome-message .mascot-hero {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+@media (max-width: 600px) {
+  #mentor-fab { width: 64px; height: 64px; right: 15px; bottom: 15px; }
+  #mentor-popup { bottom: 90px; }
+  .mentora-theme .message-content { max-width: 95%; padding: 9px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mentor-launcher-mascot { animation: none; }
+  #mentor-fab { transition: none; }
+}
+
+/* More room for the conversation in the floating chat. */
+#mentor-popup {
+  width: min(500px, calc(100vw - 32px));
+  height: min(720px, calc(100dvh - 130px));
+  max-height: calc(100dvh - 130px);
+}
+@media (max-width: 480px) {
+  #mentor-popup { right: 10px; width: calc(100vw - 20px); }
+}

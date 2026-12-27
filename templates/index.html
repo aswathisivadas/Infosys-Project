@@ -51,7 +51,10 @@
   <link rel="stylesheet" href="/static/css/style.css">
   <link rel="stylesheet" href="/static/css/faculty.css">
   <link rel="stylesheet" href="/static/css/mentora-theme.css">
+  <link rel="stylesheet" href="/static/css/mentor_mascot.css">
   {% include 'partials/appearance_head.html' %}
+  <link rel="stylesheet" href="/static/css/mentora-chat-finish.css">
+
 </head>
 
 <body
@@ -96,17 +99,12 @@
               <span id="nav-user-role-badge" class="block text-[10px] text-teal-400 font-medium">Student</span>
             </div>
           </div>
-
-          <button onclick="openProfileSection()" title="Academic Profile"
-            class="p-2 rounded-xl bg-surface-card hover:bg-slate-800 text-slate-300 border border-surface-border text-xs transition-colors">
-            <i class="fa-solid fa-user-gear"></i>
-          </button>
-
-          <button onclick="handleLogout()" title="Sign Out"
+          <button onclick="handleLogout()" title="Sign Out" aria-label="Sign out"
             class="p-2 rounded-xl bg-surface-card hover:bg-rose-950/40 text-slate-400 hover:text-rose-300 border border-surface-border text-xs transition-colors">
             <i class="fa-solid fa-arrow-right-from-bracket"></i>
           </button>
         </div>
+
       </div>
 
     </div>
@@ -1067,15 +1065,19 @@
   <!-- Floating AI Mentor Widget -->
   <div id="floating-mentor" class="hidden">
 
-    <button id="mentor-fab" type="button" onclick="toggleMentorWidget()" title="Ask Mentora AI"
-      aria-label="Open AI Mentor">
-      <i class="fa-solid fa-robot"></i>
+    <button id="mentor-fab" type="button" onclick="toggleMentorWidget()" aria-label="Ask Mentora AI">
+      <img class="mentor-launcher-mascot" src="/static/mascot/mentora-clean-head.png" alt="" aria-hidden="true">
+      <span class="mentor-bubble-copy" aria-hidden="true">
+        <span class="mentor-bubble-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11.5a8 8 0 0 1-8 8H8l-4 2v-5a8 8 0 1 1 16-5Z"/><path d="m9 11 2 2 4-4"/></svg>
+          Ask Mentora
+        </span>
+      </span>
     </button>
 
     <div id="mentor-popup" hidden>
       <div class="mentor-popup-header">
-        <span>
-          <i class="fa-solid fa-robot"></i>
+        <span><img class="mentor-popup-head" src="/static/mascot/mentora-clean-head.png" alt="" aria-hidden="true">
           Mentora AI
         </span>
 
@@ -1096,8 +1098,9 @@
 
   </div>
   <script src="/static/js/faculty.js"></script>
-  <script src="/static/js/mentoring.js"></script>
+
   <script src="/static/js/app.js"></script>
+
 
 </body>
 

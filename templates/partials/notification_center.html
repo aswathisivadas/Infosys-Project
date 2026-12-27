@@ -1,4 +1,7 @@
 <div id="notification-center" class="notification-center" hidden>
+  <a class="messenger-shortcut" href="/mentoring" aria-label="Open messages" title="Messages">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H5l1.5-3.5A8.5 8.5 0 1 1 21 11.5Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M9 11.5h.1m3.3 0h.1m3.3 0h.1" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </a>
   <details id="notification-menu">
     <summary aria-label="Open notifications">
       <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -15,3 +18,5 @@
     </section>
   </details>
 </div>
+
+<script src="{{ url_for('static', filename='js/mentoring.js') }}" defer></script>

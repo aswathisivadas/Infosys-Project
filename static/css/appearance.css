@@ -208,3 +208,106 @@ body.mentora-theme, .doc-page { font-family: var(--mentora-font); }
   :root[data-density="compact"] #progress-overview > .grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   :root[data-density="compact"] #progress-overview > .grid > article:not(:first-child) { flex-direction: column; align-items: flex-start; }
 }
+
+/* Single header theme toggle */
+.theme-toggle {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--mentora-line);
+  border-radius: 12px;
+  background: var(--mentora-card);
+  color: var(--mentora-text);
+  cursor: pointer;
+}
+.theme-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.theme-toggle:hover { background: var(--mentora-input); }
+.theme-toggle:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }
+.theme-toggle .theme-icon-moon,
+:root[data-theme="light"] .theme-toggle .theme-icon-sun { display: none; }
+:root[data-theme="light"] .theme-toggle .theme-icon-moon { display: block; }
+
+/* Group account and appearance preferences in one menu. */
+.appearance-panel { width: min(290px, calc(100vw - 2rem)); gap: .8rem; }
+.settings-heading { font-size: 1rem; }
+.settings-section { display: grid; gap: .55rem; }
+.settings-section[hidden] { display: none; }
+.settings-section + .settings-section { border-top: 1px solid var(--mentora-line); padding-top: .75rem; }
+.settings-section h3 { margin: 0; font-size: .75rem; color: var(--mentora-muted); font-weight: 700; }
+.settings-link {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: .5rem .65rem; border: 1px solid var(--mentora-line);
+  border-radius: .6rem; background: var(--mentora-input);
+  color: var(--mentora-text); text-decoration: none; font-size: .85rem; cursor: pointer;
+}
+.settings-link:hover { border-color: #818cf8; }
+.settings-error { font-size: .75rem; color: #ef4444; }
+
+/* Settings panel */
+.appearance-settings .appearance-panel {
+  width: min(310px, calc(100vw - 2rem));
+  background: var(--mentora-card);
+
+
+  border: 1px solid var(--mentora-line);
+  box-shadow: 0 12px 32px #0003;
+}
+.settings-option { display: grid; gap: .35rem; }
+.settings-option > span { font-size: .78rem; font-weight: 600; color: var(--mentora-muted); }
+.settings-toggle-group {
+  display: flex; gap: 3px; padding: 3px;
+  border: 1px solid var(--mentora-line);
+  background: var(--mentora-input);
+  border-radius: .65rem;
+}
+.settings-toggle-group button {
+  flex: 1; padding: .42rem .25rem; border: 0; border-radius: .45rem;
+  background: transparent; color: var(--mentora-muted);
+  font: inherit; font-size: .74rem; font-weight: 600; cursor: pointer;
+}
+.settings-toggle-group button[aria-pressed="true"] { background: #4f46e5; color: white; }
+.settings-toggle-group button:hover:not([aria-pressed="true"]) { background: var(--mentora-card); color: var(--mentora-text); }
+.settings-toggle-group button:focus-visible { outline: 2px solid #818cf8; outline-offset: 1px; }
+
+/* Centered settings dialog */
+.appearance-settings .settings-trigger {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border: 1px solid var(--mentora-line); border-radius: .75rem;
+  background: var(--mentora-card); color: var(--mentora-text); cursor: pointer;
+}
+.settings-trigger:hover { background: var(--mentora-input); }
+.settings-dialog {
+  position: fixed; inset: 0; margin: auto;
+  width: min(420px, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem);
+  padding: 0; border: 1px solid var(--mentora-line); border-radius: 1.2rem;
+  background: var(--mentora-card); color: var(--mentora-text);
+  box-shadow: 0 20px 60px #0005; overflow: auto;
+}
+.settings-dialog::backdrop {
+  background: rgba(7, 16, 32, .4);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+.settings-dialog .appearance-panel {
+  position: static; width: auto; padding: 1.4rem; gap: 1rem;
+  border: 0; border-radius: 0; background: var(--mentora-card); box-shadow: none;
+}
+.settings-dialog-heading { display: flex; align-items: center; justify-content: space-between; }
+.settings-dialog-heading .settings-heading { font-size: 1.2rem; }
+.settings-close {
+  display: grid; place-items: center; width: 32px; height: 32px;
+  border: 1px solid var(--mentora-line); border-radius: .6rem;
+  background: var(--mentora-input); color: var(--mentora-text); font-size: 22px; cursor: pointer;
+}
+.settings-trigger:focus-visible, .settings-close:focus-visible { outline: 2px solid #818cf8; outline-offset: 2px; }

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Faculty profile · Mentora</title>
+  {% include 'partials/mentora_theme_head.html' %}
+</head>
+<body class="mentora-theme" data-role="faculty">
+  {% set mentora_nav = true %}
+  {% include 'partials/mentora_header.html' %}
+  <main class="faculty-profile-page">
+    <p class="history-kicker">Faculty workspace</p>
+    <h1>Edit faculty profile</h1>
+    <p class="history-intro">Update the details shown in your mentoring workspace.</p>
+    {% if saved %}<p class="profile-success" role="status">Profile saved successfully.</p>{% endif %}
+    <form method="post" class="faculty-profile-form">
+      {% for field, label in [('name','Full name'), ('department','Department'), ('institution','Institution'), ('degree','Academic qualification')] %}
+      <label for="profile-{{ field }}">{{ label }}
+        <input id="profile-{{ field }}" name="{{ field }}" value="{{ values[field] }}" maxlength="120"
+          {% if field == 'name' %}required autocomplete="name"{% endif %}
+          {% if errors.get(field) %}aria-invalid="true" aria-describedby="error-{{ field }}"{% endif %}>
+      </label>
+      {% if errors.get(field) %}<p class="profile-error" id="error-{{ field }}">{{ errors[field] }}</p>{% endif %}
+      {% endfor %}
+      <label>Email <input value="{{ email }}" readonly type="email"></label>
+      <div class="profile-actions">
+        <button type="submit">Save profile</button>
+        <a href="/">Dashboard</a>
+      </div>
+    </form>
+  </main>
+</body>
+</html>

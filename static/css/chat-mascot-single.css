@@ -1,0 +1,172 @@
+
+/* One stationary mascot in the chat header. */
+.mentora-theme .chat-header .mascot-icon {
+  width: 58px; height: 66px; padding: 0; border: 0; border-radius: 0;
+  background: transparent; box-shadow: none; overflow: visible; animation: none;
+}
+#mentorMascot img { width: 100%; height: 100%; object-fit: contain; animation: none; }
+.message.assistant .message-label::before { content: none; }
+.mascot-typing { gap: 4px; }
+
+/* The floating popup already provides the Mentora AI title. */
+.chat-embedded .chat-header { display: none !important; }
+
+
+/* Mentora's display picture appears with replies and while thinking. */
+body.mentora-theme .message.assistant .message-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+body.mentora-theme .message.assistant .message-label::before,
+body.mentora-theme .mascot-typing:not([hidden])::before {
+  content: "" !important;
+  display: inline-block;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--mentora-line);
+  border-radius: 50%;
+  background: #dceafb url("../mascot/mentora-cheerful.png") center 55% / 82% 88% no-repeat;
+}
+body.mentora-theme .mascot-typing:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+body.mentora-theme .mascot-typing:not([hidden])::before {
+  margin-right: 5px;
+  animation: mentora-thinking-bob 1.8s ease-in-out infinite;
+}
+@keyframes mentora-thinking-bob {
+  50% { transform: translateY(-3px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.mentora-theme .mascot-typing:not([hidden])::before { animation: none; }
+}
+
+/* Keep the header text-only and use the transparent robot head in chat. */
+body.mentora-theme .chat-header #mentorMascot { display: none !important; }
+body.mentora-theme .chat-header {
+  padding: 12px 20px;
+  min-height: 0;
+}
+body.mentora-theme .message.assistant .message-label::before,
+body.mentora-theme .mascot-typing:not([hidden])::before {
+  width: 36px;
+  height: 32px;
+  flex: 0 0 36px;
+  background: transparent url("../mascot/mentora-head.png") center / contain no-repeat;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Compact header avatar and a consistent composer alignment. */
+body.mentora-theme:not(.chat-embedded) .chat-header #mentorMascot {
+  display: grid !important;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 50%;
+  background: #17243a;
+  border: 1px solid #7585ac;
+}
+body.mentora-theme:not(.chat-embedded) .chat-header #mentorMascot img {
+  width: 36px;
+  height: 30px;
+  object-fit: contain;
+  filter: none;
+}
+body.mentora-theme .message-content pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: #465473 #131b30;
+}
+body.mentora-theme .message-content pre::-webkit-scrollbar { width: 6px; height: 6px; }
+body.mentora-theme .message-content pre::-webkit-scrollbar-track { background: #131b30; border-radius: 8px; }
+body.mentora-theme .message-content pre::-webkit-scrollbar-thumb { background: #465473; border-radius: 8px; }
+body.mentora-theme .input-container { align-items: center; }
+body.mentora-theme .input-container :is(.attach-button,.mic-button,.send-button) {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+body.mentora-theme .input-container :is(.attach-button,.mic-button) { padding: 0; width: 40px; height: 40px; }
+body.mentora-theme .input-container :is(.attach-button,.mic-button) svg { display: block; width: 20px; height: 20px; }
+@media (max-width: 600px) {
+  body.mentora-theme .input-container :is(.attach-button,.mic-button) { width: 32px; height: 32px; }
+}
+
+/* Project selection in the mentor chat. */
+body.mentora-theme .mentor-project-picker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px clamp(12px, 3vw, 28px) !important;
+  background: var(--mentora-card);
+  border-bottom: 1px solid var(--mentora-line);
+}
+.mentor-project-picker label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mentora-muted);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.mentor-project-picker label svg {
+  width: 17px;
+  height: 17px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+}
+.project-select-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: 440px;
+}
+body.mentora-theme .mentor-project-picker select {
+  width: 100%;
+  max-width: none;
+  min-height: 36px;
+  appearance: none;
+  padding: 7px 36px 7px 12px;
+  border: 1px solid var(--mentora-line);
+  border-radius: 10px;
+  background: var(--mentora-input);
+  color: var(--mentora-text);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.project-select-chevron {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--mentora-muted);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+body.mentora-theme .mentor-project-picker select:hover { border-color: #748ac5; }
+body.mentora-theme .mentor-project-picker select:focus-visible {
+  outline: 2px solid #6388e8;
+  outline-offset: 2px;
+}
+@media (max-width: 380px) {
+  body.mentora-theme .mentor-project-picker { gap: 8px; }
+  .mentor-project-picker label svg { display: none; }
+}

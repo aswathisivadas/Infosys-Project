@@ -1,30 +1,26 @@
-<details class="appearance-settings">
-  <summary aria-label="Appearance settings" title="Appearance settings">
+<div class="appearance-settings">
+  <button type="button" class="settings-trigger" aria-label="Settings" title="Settings" aria-haspopup="dialog">
     <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
-      <circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/>
+      <path d="m9.5 3-.7 2.1-2 .9-2-.9-2 3.5 1.7 1.5v2.3L2.8 14l2 3.5 2-.9 2 .9.7 2.5h5l.7-2.5 2-.9 2 .9 2-3.5-1.7-1.6v-2.3l1.7-1.5-2-3.5-2 .9-2-.9L14.5 3Z"/><circle cx="12" cy="12" r="3"/>
     </svg>
-  </summary>
+  </button>
+  <dialog class="settings-dialog" aria-labelledby="settings-dialog-title">
   <div class="appearance-panel">
-    <strong>Appearance</strong>
-    <label>Theme
-      <select data-appearance="theme">
-        <option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option>
-      </select>
-    </label>
-    <label>Text size
-      <select data-appearance="size">
-        <option value="small">Small</option><option value="standard">Standard</option><option value="large">Large</option>
-      </select>
-    </label>
-    <label>Font style
-      <select data-appearance="font">
-        <option value="modern">Modern</option><option value="system">System</option><option value="serif">Serif</option>
-      </select>
-    </label>
-    <label>Spacing
-      <select data-appearance="density">
-        <option value="compact">Compact</option><option value="comfortable">Comfortable</option>
-      </select>
-    </label>
+    <div class="settings-dialog-heading">
+      <strong class="settings-heading" id="settings-dialog-title">Settings</strong>
+      <button type="button" class="settings-close" aria-label="Close settings">×</button>
+    </div>
+    <section class="settings-section" data-settings-account hidden>
+      <h3>Account</h3>
+      <a class="settings-link" data-settings-profile href="/?workspace=profile">Edit profile <span aria-hidden="true">→</span></a>
+    </section>
+    <section class="settings-section">
+    <h3>Appearance</h3>
+    <div class="settings-option"><span>Theme</span><div class="settings-toggle-group" role="group" aria-label="Theme"><button type="button" data-appearance-key="theme" data-appearance-value="light" aria-pressed="false">Light</button><button type="button" data-appearance-key="theme" data-appearance-value="dark" aria-pressed="false">Dark</button><button type="button" data-appearance-key="theme" data-appearance-value="system" aria-pressed="false">System</button></div></div>
+    <div class="settings-option"><span>Text size</span><div class="settings-toggle-group" role="group" aria-label="Text size"><button type="button" data-appearance-key="size" data-appearance-value="small" aria-pressed="false">Small</button><button type="button" data-appearance-key="size" data-appearance-value="standard" aria-pressed="false">Standard</button><button type="button" data-appearance-key="size" data-appearance-value="large" aria-pressed="false">Large</button></div></div>
+    <div class="settings-option"><span>Font style</span><div class="settings-toggle-group" role="group" aria-label="Font style"><button type="button" data-appearance-key="font" data-appearance-value="modern" aria-pressed="false">Modern</button><button type="button" data-appearance-key="font" data-appearance-value="system" aria-pressed="false">System</button><button type="button" data-appearance-key="font" data-appearance-value="serif" aria-pressed="false">Serif</button></div></div>
+    <div class="settings-option"><span>Spacing</span><div class="settings-toggle-group" role="group" aria-label="Spacing"><button type="button" data-appearance-key="density" data-appearance-value="compact" aria-pressed="false">Compact</button><button type="button" data-appearance-key="density" data-appearance-value="comfortable" aria-pressed="false">Comfortable</button></div></div>
+    </section>
   </div>
-</details>
+  </dialog>
+</div>

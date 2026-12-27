@@ -141,6 +141,26 @@
         <!-- Message Input -->
         <footer class="chat-footer">
 
+            <div id="attachmentPreview" class="attachment-preview" hidden>
+    <div class="pdf-attachment-card">
+
+        <div class="pdf-file-icon">PDF</div>
+
+        <div class="pdf-file-info">
+            <span id="attachmentName"></span>
+            <small id="attachmentSize"></small>
+        </div>
+
+        <button type="button"
+                id="removeAttachment"
+                class="remove-attachment"
+                title="Remove attachment"
+                aria-label="Remove attachment">
+            &times;
+        </button>
+
+    </div>
+</div>
             <form id="chatForm" class="input-container">
 
 

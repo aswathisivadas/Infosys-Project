@@ -1396,6 +1396,10 @@ def mentor_chat(project_id):
             user_id=user_id
         )
 
+
+
+
+
         context["project_progress"] = project_progress
         recent_history = memory.load_history(
             db=db,
@@ -1418,7 +1422,8 @@ def mentor_chat(project_id):
                         "technology_stack_report"
                     ),
                     "timeline": context.get("timeline"),
-                    "tasks": tasks
+                    "tasks": tasks,
+                    "active_document_id": data.get("document_id")
                 },
                 history=recent_history
             )
@@ -1751,7 +1756,35 @@ def mentor_chat(project_id):
             project_id=project_id,
             user_id=user_id
         )
+        document_id = data.get("document_id")
 
+        if document_id is not None:
+
+            if not isinstance(document_id, str):
+                return jsonify({
+                    "success": False,
+                    "error": "Invalid document ID"
+                }), 400
+
+            selected_documents = ChatbotPDF().load_documents(
+                user_id=user_id,
+                project_id=project_id,
+                document_id=document_id
+            )
+
+            if not selected_documents:
+                return jsonify({
+                    "success": False,
+                    "error": "Selected PDF not found"
+                }), 404
+
+            context["uploaded_documents"] = selected_documents
+            context["active_document_id"] = document_id
+
+        else:
+            context["uploaded_documents"] = []
+
+        context["project_progress"] = project_progress
         history = memory.load_history(
             db=db,
             thread_id=thread_id,
@@ -1883,7 +1916,7 @@ def mentor_chat_history(project_id):
             db=db,
             project_id=project_id,
             user_id=user.id,
-            limit=100
+            limit=None
         )
 
         message_actions = memory.load_message_actions(

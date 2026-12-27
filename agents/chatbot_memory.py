@@ -82,15 +82,21 @@ class ChatbotMemory:
         )
         if thread_id is not None:
             query = query.filter(ChatMessage.thread_id == thread_id)
-        messages = query.order_by(ChatMessage.id.desc()).limit(limit).all()
-
+        query = query.order_by(ChatMessage.id.desc())
+        if limit is not None:
+            query = query.limit(limit)
+        messages = query.all()
         messages.reverse()
 
         return [
             {
                 "id": message.id,
                 "role": message.role,
-                "content": message.content
+                "content": message.content,
+                "created_at": (
+                    message.created_at.isoformat() + "Z"
+                    if message.created_at else None
+                )
             }
             for message in messages
         ]

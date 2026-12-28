@@ -870,6 +870,7 @@ async function loadHistory() {
     try {
         const data = activeThreadId === null ? { history: [] }
             : await chatWorkspaceRequest(`${threadUrl}/${activeThreadId}`);
+        activeDocumentId = data.active_document_id ?? null;
         chatMessages.querySelectorAll(".message").forEach(message => message.remove());
         welcomeMessage.hidden = data.history.length > 0;
         data.history.forEach(message => {

@@ -331,6 +331,7 @@ class ChatThread(Base):
     project_id = Column(Integer, ForeignKey("project_ideas.id"), nullable=False, index=True)
     user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     title = Column(String(80), nullable=False)
+    active_document_id = Column(String(64), nullable=True)
     is_legacy = Column(Boolean, default=False, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
     updated_at = Column(DateTime, default=datetime.utcnow, nullable=False)

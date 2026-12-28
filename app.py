@@ -1303,12 +1303,26 @@ def mentor_chat(project_id):
             }), 400
 
         thread_id = data.get("thread_id")
-        if thread_id is not None and (
-            type(thread_id) is not int or not db.query(ChatThread).filter_by(
-                id=thread_id, project_id=project_id, user_id=user.id
+        chat_thread = None
+
+        if thread_id is not None:
+            if type(thread_id) is not int:
+                return jsonify(
+                    success=False,
+                    error="Conversation not found"
+                ), 404
+
+            chat_thread = db.query(ChatThread).filter_by(
+                id=thread_id,
+                project_id=project_id,
+                user_id=user.id
             ).first()
-        ):
-            return jsonify(success=False, error="Conversation not found"), 404
+
+            if not chat_thread:
+                return jsonify(
+                    success=False,
+                    error="Conversation not found"
+                ), 404
 
         question = data.get("message", "")
 
@@ -1327,6 +1341,38 @@ def mentor_chat(project_id):
             }), 400
 
         user_id = user.id
+        document_id = data.get("document_id")
+
+        # Restore the PDF associated with this conversation
+        if document_id is None and chat_thread is not None:
+            document_id = chat_thread.active_document_id
+
+        selected_documents = []
+
+        if document_id is not None:
+            if not isinstance(document_id, str):
+                return jsonify(
+                    success=False,
+                    error="Invalid document ID"
+                ), 400
+
+            selected_documents = ChatbotPDF().load_documents(
+                user_id=user_id,
+                project_id=project_id,
+                document_id=document_id
+            )
+
+            if not selected_documents:
+                return jsonify(
+                    success=False,
+                    error="Selected PDF not found"
+                ), 404
+
+            # Persist the validated PDF ID against the thread
+            if chat_thread is not None:
+                if chat_thread.active_document_id != document_id:
+                    chat_thread.active_document_id = document_id
+                    db.commit()
 
         collector = ChatbotContext()
         memory = ChatbotMemory()
@@ -1423,7 +1469,7 @@ def mentor_chat(project_id):
                     ),
                     "timeline": context.get("timeline"),
                     "tasks": tasks,
-                    "active_document_id": data.get("document_id")
+                    "active_document_id": document_id
                 },
                 history=recent_history
             )
@@ -1756,33 +1802,8 @@ def mentor_chat(project_id):
             project_id=project_id,
             user_id=user_id
         )
-        document_id = data.get("document_id")
-
-        if document_id is not None:
-
-            if not isinstance(document_id, str):
-                return jsonify({
-                    "success": False,
-                    "error": "Invalid document ID"
-                }), 400
-
-            selected_documents = ChatbotPDF().load_documents(
-                user_id=user_id,
-                project_id=project_id,
-                document_id=document_id
-            )
-
-            if not selected_documents:
-                return jsonify({
-                    "success": False,
-                    "error": "Selected PDF not found"
-                }), 404
-
-            context["uploaded_documents"] = selected_documents
-            context["active_document_id"] = document_id
-
-        else:
-            context["uploaded_documents"] = []
+        context["uploaded_documents"] = selected_documents
+        context["active_document_id"] = document_id
 
         context["project_progress"] = project_progress
         history = memory.load_history(

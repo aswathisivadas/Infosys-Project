@@ -3,10 +3,14 @@ import json
 
 from dotenv import load_dotenv
 from google import genai
+from google.genai import types
 from langchain_core.prompts import PromptTemplate
 from agents.chatbot_retriever import ChatbotRetriever
+from agents.token_tracker import extract_usage_metadata
 
 load_dotenv()
+
+UNHEALTHY_MODELS = {"gemini-3.8-flash", "gemini-3.7-flash", "local-feasibility-v1"}
 
 
 class MentorChatbotAgent:
@@ -14,14 +18,21 @@ class MentorChatbotAgent:
     def __init__(self):
         self.retriever = ChatbotRetriever()
         self.client = genai.Client(
-            api_key=os.getenv("GEMINI_API_KEY")
+            api_key=os.getenv("GEMINI_API_KEY"),
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1),
+                timeout=20000,
+            ),
         )
 
-        self.model = os.getenv(
-            "LLM_MODEL",
+        configured = os.getenv("LLM_MODEL") or os.getenv("GEMINI_MODEL") or "gemini-3.5-flash-lite"
+        self.model = (
             "gemini-3.5-flash-lite"
+            if configured in UNHEALTHY_MODELS
+            else configured
         )
         self.fallback_model = "gemini-3.1-flash-lite"
+        self.last_token_usage = {}
 
         self.prompt = PromptTemplate.from_template(
             """
@@ -290,6 +301,8 @@ Answer:
             )
 
 
+        self.last_token_usage = {}
+
         try:
             response = self.client.models.generate_content(
                 model=self.model,
@@ -297,6 +310,9 @@ Answer:
             )
 
             if response.text:
+                self.last_token_usage = extract_usage_metadata(
+                    response, model_name=self.model
+                )
                 return response.text
 
         except Exception as e:
@@ -311,6 +327,9 @@ Answer:
             )
 
             if response.text:
+                self.last_token_usage = extract_usage_metadata(
+                    response, model_name=self.fallback_model
+                )
                 return response.text
 
         except Exception as e:

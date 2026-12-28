@@ -6,9 +6,12 @@ from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 
+from agents.token_tracker import extract_usage_metadata
+
 load_dotenv()
 
 logger = logging.getLogger(__name__)
+UNHEALTHY_MODELS = {"gemini-3.8-flash", "gemini-3.7-flash", "local-feasibility-v1"}
 
 
 class ChatbotIntentRouter:
@@ -36,17 +39,29 @@ class ChatbotIntentRouter:
         if not api_key:
             raise ValueError("Gemini API key is missing")
 
-        self.client = genai.Client(api_key=api_key)
+        self.client = genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(
+                retry_options=types.HttpRetryOptions(attempts=1),
+                timeout=15000,
+            ),
+        )
 
-        self.model = os.getenv(
+        configured = os.getenv(
             "GEMINI_MODEL",
             "gemini-3.5-flash-lite"
+        )
+        self.model = (
+            "gemini-3.5-flash-lite"
+            if configured in UNHEALTHY_MODELS
+            else configured
         )
 
         self.fallback_model = os.getenv(
             "GEMINI_FALLBACK_MODEL",
             "gemini-3.1-flash-lite"
         )
+        self.last_token_usage = {}
 
     def identify_intent(
         self,
@@ -293,6 +308,7 @@ For all other actions, keep both fields null.
                     )
                 )
 
+                self.last_token_usage = extract_usage_metadata(response, model_name=model)
                 result = json.loads(response.text)
 
                 if not isinstance(result, dict):

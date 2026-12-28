@@ -14,6 +14,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from .token_tracker import extract_usage_metadata
+
 load_dotenv()
 
 CANDIDATE_MODELS = [
@@ -158,6 +160,7 @@ Requirements:
                 report["generated_by"] = "Gemini"
                 report["model"] = model_name
                 report["generated_at"] = datetime.utcnow().isoformat()
+                report["token_usage"] = extract_usage_metadata(response, model_name=model_name)
                 return report
             except Exception as err:
                 last_error = err

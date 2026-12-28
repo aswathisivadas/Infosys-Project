@@ -1,42 +1,97 @@
 <div id="view-faculty-workspace" class="hidden faculty-workspace">
-  <header class="faculty-overview-header">
+  <header class="faculty-hero">
     <div>
-      <p class="faculty-eyebrow">Faculty workspace</p>
-      <h2>Mentor studio</h2>
-      <p>Monitor your students and plan your next conversation.</p>
+      <p class="faculty-eyebrow">Faculty Supervision &amp; AI Command Center</p>
+      <h2>Mentor Studio</h2>
+      <p>Monitor student trajectories, risk charts, adaptive pipelines, token telemetry, and consult your AI Co-Mentor.</p>
     </div>
     <nav class="faculty-actions" aria-label="Faculty pages">
+      <button type="button" id="faculty-refresh-top" class="faculty-link" onclick="loadFacultyData()">↻ Refresh</button>
       <a href="/mentoring" class="faculty-link">Messages</a>
       <a href="/supervision" class="faculty-link">Supervision</a>
       <a href="/faculty/profile" class="faculty-link">Edit profile</a>
     </nav>
   </header>
+
   <nav class="faculty-view-tabs" aria-label="Faculty dashboard sections">
-    <button type="button" data-faculty-view="overview" aria-pressed="true"><span data-faculty-icon="overview"></span> Overview</button>
+    <button type="button" data-faculty-view="overview" aria-pressed="true"><span data-faculty-icon="overview"></span> Overview &amp; Charts</button>
     <button type="button" data-faculty-view="students" aria-pressed="false"><span data-faculty-icon="profile"></span> Students</button>
+    <button type="button" data-faculty-view="chat" aria-pressed="false"><span data-faculty-icon="message"></span> AI Mentor Chat</button>
+    <button type="button" data-faculty-view="tokens" aria-pressed="false"><span data-faculty-icon="plan"></span> Token Monitor</button>
+    <button type="button" data-faculty-view="qa" aria-pressed="false"><span data-faculty-icon="updates"></span> Pipeline QA &amp; Docs</button>
   </nav>
+
   <p id="faculty-status" role="status" aria-live="polite"></p>
+
+  <!-- KPI STATS -->
   <section class="faculty-stats" aria-label="Supervision overview" data-faculty-panel="overview">
-    <div><span data-faculty-icon="profile"></span><span>Students</span><strong id="faculty-students">—</strong></div>
-    <div><span data-faculty-icon="plan"></span><span>Projects</span><strong id="faculty-total">—</strong></div>
-    <div><span data-faculty-icon="updates"></span><span>Needs attention</span><strong id="faculty-attention">—</strong></div>
-    <div><span data-faculty-icon="risk"></span><span>At risk</span><strong id="faculty-risk">—</strong></div>
+    <div class="faculty-kpi-card"><span data-faculty-icon="profile"></span><span>Supervised Students</span><strong id="faculty-students">—</strong></div>
+    <div class="faculty-kpi-card"><span data-faculty-icon="plan"></span><span>Active Projects</span><strong id="faculty-total">—</strong></div>
+    <div class="faculty-kpi-card faculty-kpi-warn"><span data-faculty-icon="updates"></span><span>Needs Attention</span><strong id="faculty-attention">—</strong></div>
+    <div class="faculty-kpi-card faculty-kpi-risk"><span data-faculty-icon="risk"></span><span>At Risk</span><strong id="faculty-risk">—</strong></div>
   </section>
+
+  <!-- ANALYTICS CHARTS & PIPELINE DIAGRAM -->
+  <section class="faculty-charts-grid" data-faculty-panel="overview" aria-label="Analytics charts and diagrams">
+    <article class="faculty-chart-card">
+      <div class="faculty-chart-head">
+        <div>
+          <p class="faculty-eyebrow">Health Breakdown</p>
+          <h3>Project Status Distribution</h3>
+        </div>
+        <span id="faculty-avg-completion-pill" class="faculty-pill">Avg progress: —</span>
+      </div>
+      <div id="faculty-chart-health" class="faculty-chart-body"></div>
+    </article>
+
+    <article class="faculty-chart-card">
+      <div class="faculty-chart-head">
+        <div>
+          <p class="faculty-eyebrow">Cohort Performance</p>
+          <h3>Completion vs Feasibility (%)</h3>
+        </div>
+        <span id="faculty-avg-feasibility-pill" class="faculty-pill">Avg feasibility: —</span>
+      </div>
+      <div id="faculty-chart-progress" class="faculty-chart-body"></div>
+    </article>
+
+    <article class="faculty-chart-card">
+      <div class="faculty-chart-head">
+        <div>
+          <p class="faculty-eyebrow">Risk Telemetry</p>
+          <h3>Risk Severity &amp; Domain Mix</h3>
+        </div>
+      </div>
+      <div id="faculty-chart-risks" class="faculty-chart-body"></div>
+    </article>
+
+    <article class="faculty-chart-card">
+      <div class="faculty-chart-head">
+        <div>
+          <p class="faculty-eyebrow">System Architecture</p>
+          <h3>Multi-Agent Pipeline Coverage</h3>
+        </div>
+      </div>
+      <div id="faculty-diagram-pipeline" class="faculty-chart-body"></div>
+    </article>
+  </section>
+
+  <!-- FOLLOW-UP PRIORITY LIST -->
   <section class="faculty-panel" data-faculty-panel="overview">
     <div class="faculty-toolbar">
-      <div><p class="faculty-eyebrow">Student workspaces</p><h3>Projects and weekly progress</h3></div>
-      <button type="button" class="faculty-link" data-faculty-view="students">View students →</button>
+      <div>
+        <p class="faculty-eyebrow">Follow-up Queue</p>
+        <h3>Students &amp; Projects to Check In With</h3>
+      </div>
+      <button type="button" class="faculty-link" data-faculty-view="students">Manage Roster →</button>
     </div>
-    <p class="faculty-note">Choose a student, then a project to view weekly reports and task progress.</p>
-  </section>
-  <section class="faculty-panel" data-faculty-panel="overview">
-    <p class="faculty-eyebrow">Follow-up</p>
-    <h3>Students to check in with</h3>
     <div id="faculty-priority-list"></div>
   </section>
+
+  <!-- STUDENTS ROSTER PANEL -->
   <section class="faculty-panel" data-faculty-panel="students" hidden>
     <div class="faculty-toolbar">
-      <div><p class="faculty-eyebrow">Roster</p><h3>My students</h3></div>
+      <div><p class="faculty-eyebrow">Roster</p><h3>My Supervised Students</h3></div>
       <div class="faculty-actions">
         <input id="faculty-search" type="search" aria-label="Search students" placeholder="Search students">
         <button id="faculty-refresh" type="button" class="faculty-link">Refresh</button>
@@ -44,5 +99,96 @@
     </div>
     <div id="faculty-student-list" class="faculty-student-list"></div>
   </section>
-  <p class="faculty-note" data-faculty-panel="overview">Health indicators use recorded risks, challenges and task availability.</p>
+
+  <!-- FACULTY AI MENTOR CHAT PANEL -->
+  <section class="faculty-panel faculty-chat-shell" data-faculty-panel="chat" hidden>
+    <div class="faculty-toolbar">
+      <div>
+        <p class="faculty-eyebrow">Faculty Co-Mentor Assistant</p>
+        <h3>AI Mentor Chat for Supervised Projects</h3>
+      </div>
+      <span id="faculty-chat-token-summary" class="faculty-pill">Tokens: 0 prompt · 0 response (0 total)</span>
+    </div>
+
+    <div class="faculty-chat-controls">
+      <label>Student scope
+        <select id="faculty-chat-student">
+          <option value="">All supervised students</option>
+        </select>
+      </label>
+      <label>Project scope
+        <select id="faculty-chat-project">
+          <option value="">All projects</option>
+        </select>
+      </label>
+      <a id="faculty-open-project-chat" href="#" class="faculty-link hidden" target="_blank" rel="noopener">Open Full Project Thread Chat →</a>
+    </div>
+
+    <div class="faculty-chat-suggestions">
+      <button type="button" class="faculty-chip" data-faculty-prompt="Which students currently have blockers or high risks, and what should I prioritize in my next check-ins?">Who needs urgent check-in?</button>
+      <button type="button" class="faculty-chip" data-faculty-prompt="Summarize overall task progress and missing weekly reports across my roster.">Summarize weekly progress</button>
+      <button type="button" class="faculty-chip" data-faculty-prompt="Recommend a concrete 1-on-1 mentoring agenda and rubric checks for the most at-risk project.">Draft mentoring agenda</button>
+    </div>
+
+    <div id="faculty-chat-messages" class="faculty-chat-messages" aria-live="polite"></div>
+
+    <form id="faculty-chat-form" class="faculty-chat-form">
+      <textarea id="faculty-chat-input" rows="2" placeholder="Ask about student risks, overdue milestones, technical guidance, or project status…" required></textarea>
+      <button type="submit" id="faculty-chat-send" class="faculty-button">Send Prompt →</button>
+    </form>
+  </section>
+
+  <!-- UNIVERSAL TOKEN USAGE MONITOR PANEL (FACULTY + ROSTER) -->
+  <section class="faculty-panel" data-faculty-panel="tokens" hidden>
+    <div class="faculty-toolbar">
+      <div>
+        <p class="faculty-eyebrow">Gemini Usage Telemetry</p>
+        <h3>Token Usage Across Features &amp; Prompts</h3>
+      </div>
+      <button type="button" id="faculty-tokens-refresh" class="faculty-link">↻ Refresh Token Logs</button>
+    </div>
+
+    <div id="faculty-token-kpis" class="faculty-stats"></div>
+    <div class="faculty-charts-grid" style="margin-top:1rem;">
+      <article class="faculty-chart-card">
+        <div class="faculty-chart-head">
+          <div><p class="faculty-eyebrow">Faculty Advisor Prompts</p><h3>Your Tokens by Feature</h3></div>
+        </div>
+        <div id="faculty-chart-tokens-own" class="faculty-chart-body"></div>
+      </article>
+      <article class="faculty-chart-card">
+        <div class="faculty-chart-head">
+          <div><p class="faculty-eyebrow">Supervised Student Pipeline</p><h3>Cohort Tokens by Agent</h3></div>
+        </div>
+        <div id="faculty-chart-tokens-roster" class="faculty-chart-body"></div>
+      </article>
+    </div>
+
+    <div style="margin-top:1.25rem;">
+      <h4 class="faculty-section-title">Recent Prompts &amp; Token Breakdown</h4>
+      <div id="faculty-token-table" class="faculty-token-table-wrap"></div>
+    </div>
+  </section>
+
+  <!-- PIPELINE QA & DELIVERABLES PANEL -->
+  <section class="faculty-panel" data-faculty-panel="qa" hidden>
+    <div class="faculty-toolbar">
+      <div>
+        <p class="faculty-eyebrow">Quality Assurance &amp; Final Deliverables</p>
+        <h3>End-to-End Pipeline Check &amp; Project Documentation</h3>
+      </div>
+      <button type="button" id="btn-run-diagnostics" class="faculty-button">Run Pipeline Diagnostics</button>
+    </div>
+
+    <div id="faculty-diagnostics-result" class="faculty-diagnostics-grid" style="margin-top:1rem;"></div>
+
+    <div style="margin-top:1.5rem;">
+      <p class="faculty-eyebrow">Documentation &amp; Demo</p>
+      <h4 class="faculty-section-title" style="margin-top:.25rem;">Technical Documentation, Project Report &amp; Final Demo Guide</h4>
+      <div id="faculty-deliverables-list" class="faculty-section-grid" style="margin-top:.75rem;"></div>
+      <div id="faculty-deliverable-preview" class="faculty-deliverable-preview hidden"></div>
+    </div>
+  </section>
+
+  <p class="faculty-note" data-faculty-panel="overview">Health indicators synthesize saved risks, reported challenges, and task progress.</p>
 </div>

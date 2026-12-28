@@ -8,6 +8,8 @@ from google import genai
 from google.genai import types
 from pydantic import BaseModel, Field
 
+from .token_tracker import extract_usage_metadata
+
 load_dotenv()
 
 DocumentType = Literal[
@@ -50,7 +52,12 @@ class DocumentationAgent:
         self.preferred_model = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")
 
     def _candidate_models(self) -> list[str]:
-        candidates = [self.preferred_model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+        candidates = []
+        if self.preferred_model and self.preferred_model not in (
+            "gemini-3.8-flash", "gemini-3.7-flash", "local-feasibility-v1"
+        ):
+            candidates.append(self.preferred_model)
+        candidates.extend(["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"])
         return list(dict.fromkeys(model for model in candidates if model))
 
     def _client(self) -> genai.Client:
@@ -219,6 +226,8 @@ Rules:
                 result.update({
                     "document_type": document_type,
                     "generated_by": "Documentation Generation Agent",
+                    "model": model_name,
+                    "token_usage": extract_usage_metadata(response, model_name=model_name),
                 })
                 return result
             except Exception as error:

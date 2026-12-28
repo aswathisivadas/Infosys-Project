@@ -194,6 +194,12 @@ class ProjectIdea(Base):
         cascade="all, delete-orphan"
     )
 
+    plan_adjustments = relationship(
+        "PlanAdjustment",
+        back_populates="project",
+        cascade="all, delete-orphan"
+    )
+
     @property
     def feasibility_report(self):
         try:
@@ -263,6 +269,42 @@ class ProjectIdea(Base):
             value if isinstance(value, dict) else {}
         )
 
+    @property
+    def token_summary(self):
+        prompt_tokens = 0
+        response_tokens = 0
+        total_tokens = 0
+        by_agent = {}
+        models_used = []
+        for log in self.agent_logs or []:
+            usage = log.token_usage or {}
+            if not usage:
+                continue
+            p = int(usage.get("prompt_tokens", 0) or 0)
+            r = int(usage.get("response_tokens", 0) or 0)
+            t = int(usage.get("total_tokens", 0) or (p + r))
+            prompt_tokens += p
+            response_tokens += r
+            total_tokens += t
+            model_name = usage.get("model")
+            if model_name and model_name not in models_used:
+                models_used.append(model_name)
+            key = log.agent_name or "Agent"
+            entry = by_agent.setdefault(
+                key,
+                {"prompt_tokens": 0, "response_tokens": 0, "total_tokens": 0, "calls": 0},
+            )
+            entry["prompt_tokens"] += p
+            entry["response_tokens"] += r
+            entry["total_tokens"] += t
+            entry["calls"] += 1
+        return {
+            "prompt_tokens": prompt_tokens,
+            "response_tokens": response_tokens,
+            "total_tokens": total_tokens,
+            "models": models_used,
+            "by_agent": by_agent,
+        }
 
     def to_dict(self):
         return {
@@ -290,6 +332,7 @@ class ProjectIdea(Base):
                 self.technology_stack_status or "not_started"
             ),
             "risk_assessment": self.risk_assessment,
+            "token_summary": self.token_summary,
             "created_at": (
                 self.created_at.strftime("%b %d, %Y - %H:%M")
                 if self.created_at else ""
@@ -315,6 +358,7 @@ class AgentLog(Base):
     prompt_used = Column(Text, nullable=True)
     thought_process = Column(Text, nullable=True)
     response_payload = Column(Text, nullable=True)
+    token_usage_json = Column(Text, default="{}")
 
     created_at = Column(DateTime, default=datetime.utcnow)
 
@@ -322,6 +366,18 @@ class AgentLog(Base):
         "ProjectIdea",
         back_populates="agent_logs"
     )
+
+    @property
+    def token_usage(self):
+        try:
+            res = json.loads(self.token_usage_json or "{}")
+            return res if isinstance(res, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    @token_usage.setter
+    def token_usage(self, value):
+        self.token_usage_json = json.dumps(value if isinstance(value, dict) else {})
 
 
 class ChatThread(Base):
@@ -360,11 +416,24 @@ class ChatMessage(Base):
 
     role = Column(String(20), nullable=False)
     content = Column(Text, nullable=False)
+    token_usage_json = Column(Text, default="{}")
 
     created_at = Column(
         DateTime,
         default=datetime.utcnow
     )
+
+    @property
+    def token_usage(self):
+        try:
+            res = json.loads(self.token_usage_json or "{}")
+            return res if isinstance(res, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    @token_usage.setter
+    def token_usage(self, value):
+        self.token_usage_json = json.dumps(value if isinstance(value, dict) else {})
 
 
 # ============================================================
@@ -508,3 +577,115 @@ class ChatbotActivity(Base):
     kind = Column(String(30), nullable=False)
     summary = Column(Text, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+
+class PlanAdjustment(Base):
+    __tablename__ = "plan_adjustments"
+
+    id = Column(Integer, primary_key=True)
+    project_id = Column(
+        Integer,
+        ForeignKey("project_ideas.id"),
+        nullable=False,
+        index=True,
+    )
+    trigger_source = Column(String(50), default="weekly_report")
+    week_number = Column(Integer, default=1)
+    schedule_health = Column(String(40), default="On Track")
+    trigger_reason = Column(Text, default="")
+    blockers_json = Column(Text, default="[]")
+    mitigations_json = Column(Text, default="[]")
+    changes_json = Column(Text, default="[]")
+    previous_timeline_json = Column(Text, nullable=True)
+    adjusted_timeline_json = Column(Text, nullable=True)
+    token_usage_json = Column(Text, default="{}")
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+    project = relationship(
+        "ProjectIdea",
+        back_populates="plan_adjustments",
+    )
+
+    def _load_list(self, raw):
+        try:
+            val = json.loads(raw or "[]")
+            return val if isinstance(val, list) else []
+        except (TypeError, ValueError):
+            return []
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "project_id": self.project_id,
+            "trigger_source": self.trigger_source,
+            "week_number": self.week_number,
+            "schedule_health": self.schedule_health,
+            "trigger_reason": self.trigger_reason,
+            "blockers_identified": self._load_list(self.blockers_json),
+            "mitigation_actions": self._load_list(self.mitigations_json),
+            "changes_made": self._load_list(self.changes_json),
+            "token_usage": json.loads(self.token_usage_json or "{}") if self.token_usage_json else {},
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+        }
+
+
+class TokenUsageLog(Base):
+    """Per-prompt and per-feature Gemini token audit log for Student and Faculty users."""
+    __tablename__ = "token_usage_logs"
+
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    role = Column(String(20), nullable=False, default="student")
+    project_id = Column(Integer, ForeignKey("project_ideas.id"), nullable=True, index=True)
+    feature_name = Column(String(80), nullable=False, index=True)
+    prompt_preview = Column(String(240), default="")
+    model = Column(String(80), default="gemini-3.5-flash-lite")
+    prompt_tokens = Column(Integer, default=0)
+    response_tokens = Column(Integer, default=0)
+    thoughts_tokens = Column(Integer, default=0)
+    total_tokens = Column(Integer, default=0)
+    source = Column(String(50), default="gemini_usage_metadata")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "user_id": self.user_id,
+            "role": self.role,
+            "project_id": self.project_id,
+            "feature_name": self.feature_name,
+            "prompt_preview": self.prompt_preview,
+            "model": self.model,
+            "prompt_tokens": self.prompt_tokens or 0,
+            "response_tokens": self.response_tokens or 0,
+            "thoughts_tokens": self.thoughts_tokens or 0,
+            "total_tokens": self.total_tokens or 0,
+            "source": self.source,
+            "created_at": self.created_at.isoformat() + "Z" if self.created_at else None,
+        }
+
+
+class FacultyChatMessage(Base):
+    """Persistent conversation history for the Faculty AI Mentor Assistant."""
+    __tablename__ = "faculty_chat_messages"
+
+    id = Column(Integer, primary_key=True)
+    faculty_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    student_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    project_id = Column(Integer, ForeignKey("project_ideas.id"), nullable=True)
+    role = Column(String(20), nullable=False)
+    content = Column(Text, nullable=False)
+    token_usage_json = Column(Text, default="{}")
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+
+    @property
+    def token_usage(self):
+        try:
+            val = json.loads(self.token_usage_json or "{}")
+            return val if isinstance(val, dict) else {}
+        except (TypeError, ValueError):
+            return {}
+
+    @token_usage.setter
+    def token_usage(self, value):
+        self.token_usage_json = json.dumps(value if isinstance(value, dict) else {})

@@ -254,7 +254,19 @@ function scrollToBottom() {
 
 // Display a message
 
-function addMessage(role, content) {
+function updateTokenSummaryHeader(totals) {
+    const el = document.getElementById("chatTokenSummary");
+    if (!el || !totals) return;
+    const p = Number(totals.prompt_tokens || 0);
+    const r = Number(totals.response_tokens || 0);
+    const t = Number(totals.total_tokens || (p + r));
+    const models = Array.isArray(totals.models) && totals.models.length
+        ? ` · ${totals.models.join(", ")}`
+        : "";
+    el.textContent = `Tokens: ${p} prompt · ${r} response (${t} total)${models}`;
+}
+
+function addMessage(role, content, tokenUsage = null, planAdjustment = null) {
 
     welcomeMessage.hidden = true;
 
@@ -325,6 +337,28 @@ function addMessage(role, content) {
 
     message.appendChild(label);
     message.appendChild(body);
+
+    if (role === "assistant" && tokenUsage && (tokenUsage.total_tokens || tokenUsage.prompt_tokens || tokenUsage.response_tokens)) {
+        const meta = document.createElement("div");
+        meta.className = "message-meta";
+        const modelSpan = document.createElement("span");
+        modelSpan.textContent = `Model: ${tokenUsage.model || "gemini"}`;
+        const promptSpan = document.createElement("span");
+        promptSpan.textContent = `Prompt: ${tokenUsage.prompt_tokens ?? 0} tokens`;
+        const respSpan = document.createElement("span");
+        respSpan.textContent = `Response: ${tokenUsage.response_tokens ?? 0} tokens`;
+        const totalSpan = document.createElement("span");
+        totalSpan.textContent = `Total: ${tokenUsage.total_tokens ?? 0} tokens`;
+        meta.append(modelSpan, promptSpan, respSpan, totalSpan);
+        message.appendChild(meta);
+    }
+
+    if (role === "assistant" && planAdjustment && planAdjustment.adjustment_applied) {
+        const notice = document.createElement("div");
+        notice.className = "plan-adjustment-pill";
+        notice.textContent = `Adaptive Plan Updated (${planAdjustment.schedule_health || "Adjusted"}): ${planAdjustment.trigger_reason || "Timeline adjusted based on your check-in."}`;
+        message.appendChild(notice);
+    }
 
     chatMessages.appendChild(message);
 
@@ -874,7 +908,7 @@ async function loadHistory() {
         chatMessages.querySelectorAll(".message").forEach(message => message.remove());
         welcomeMessage.hidden = data.history.length > 0;
         data.history.forEach(message => {
-            const element = addMessage(message.role, message.content);
+            const element = addMessage(message.role, message.content, message.token_usage || null);
             if (message.actions) {
                 renderChatActions(element, message.actions);
                 if (message.actions.revision_status) {
@@ -884,6 +918,11 @@ async function loadHistory() {
                 }
             }
         });
+        if (data.token_totals) {
+            updateTokenSummaryHeader(data.token_totals);
+        } else if (activeThreadId === null) {
+            updateTokenSummaryHeader({ prompt_tokens: 0, response_tokens: 0, total_tokens: 0, models: [] });
+        }
         return true;
     } catch (error) {
         console.error(error);
@@ -1021,8 +1060,13 @@ async function sendMessage() {
 
         const assistantMessage = addMessage(
     "assistant",
-    data.response
+    data.response,
+    data.token_usage || null,
+    data.plan_adjustment || null
 );
+if (data.token_totals) {
+    updateTokenSummaryHeader(data.token_totals);
+}
 
 renderChatActions(assistantMessage, data);
         refreshChatThreads().catch(error => console.error("Could not refresh chat list", error));

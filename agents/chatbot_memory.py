@@ -1,24 +1,30 @@
 
 import json
 from datetime import datetime, timedelta
-from models import ChatMessage, ChatThread, ProjectIdea, AgentLog
+from models import ChatMessage, ChatThread, FacultyStudent, ProjectIdea, AgentLog, User
 
 
 class ChatbotMemory:
 
     def verify_project(self, db, project_id, user_id):
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user_id
-        ).first()
-
+        project = db.query(ProjectIdea).filter_by(id=project_id).first()
         if not project:
             raise ValueError("Project not found")
+        if project.user_id == user_id:
+            return
+        user = db.query(User).filter_by(id=user_id).first()
+        if user and user.role == "faculty":
+            in_roster = db.query(FacultyStudent).filter_by(
+                faculty_id=user.id, student_id=project.user_id
+            ).first()
+            if in_roster:
+                return
+        raise ValueError("Project not found")
 
     def save_conversation(
         self, db, project_id, user_id,
-        question, response, actions=None, thread_id=None
+        question, response, actions=None, thread_id=None, token_usage=None
     ):
 
         self.verify_project(db, project_id, user_id)
@@ -38,6 +44,8 @@ class ChatbotMemory:
             role="assistant",
             content=response
         )
+        if isinstance(token_usage, dict) and token_usage:
+            assistant_message.token_usage = token_usage
 
         try:
             db.add_all([
@@ -93,6 +101,7 @@ class ChatbotMemory:
                 "id": message.id,
                 "role": message.role,
                 "content": message.content,
+                "token_usage": message.token_usage if message.role == "assistant" else {},
                 "created_at": (
                     message.created_at.isoformat() + "Z"
                     if message.created_at else None
@@ -100,6 +109,39 @@ class ChatbotMemory:
             }
             for message in messages
         ]
+
+    def summarize_tokens(self, db, project_id, user_id, thread_id=None):
+        query = db.query(ChatMessage).filter_by(
+            project_idea_id=project_id,
+            user_id=user_id,
+            role="assistant",
+        )
+        if thread_id is not None:
+            query = query.filter(ChatMessage.thread_id == thread_id)
+        messages = query.all()
+        prompt_tokens = 0
+        response_tokens = 0
+        total_tokens = 0
+        models = []
+        for message in messages:
+            usage = message.token_usage or {}
+            if not usage:
+                continue
+            p = int(usage.get("prompt_tokens", 0) or 0)
+            r = int(usage.get("response_tokens", 0) or 0)
+            t = int(usage.get("total_tokens", 0) or (p + r))
+            prompt_tokens += p
+            response_tokens += r
+            total_tokens += t
+            m = usage.get("model")
+            if m and m not in models:
+                models.append(m)
+        return {
+            "prompt_tokens": prompt_tokens,
+            "response_tokens": response_tokens,
+            "total_tokens": total_tokens,
+            "models": models,
+        }
     
     def load_saved_actions(self, db, project_id, user_id):
 

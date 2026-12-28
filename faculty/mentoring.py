@@ -197,6 +197,22 @@ def suggestions(student_id):
         student = db.query(User).filter_by(id=student_id).first()
         projects = db.query(ProjectIdea).filter_by(user_id=student_id).all()
         records = build_monitoring_projects(db, projects)
-        return jsonify(success=True, suggestions=FacultyMentorAgent().suggest(_student_profile(student), records))
+        agent = FacultyMentorAgent()
+        items = agent.suggest(_student_profile(student), records)
+        token_usage = getattr(agent, "last_token_usage", {}) or {}
+        if token_usage:
+            from agents.token_tracker import log_token_usage
+
+            log_token_usage(
+                db,
+                user_id=user.id,
+                role="faculty",
+                feature_name="Faculty Mentor Suggestions",
+                token_usage=token_usage,
+                prompt_preview=f"Mentoring suggestions for {student.name if student else student_id}",
+                project_id=projects[0].id if projects else None,
+            )
+            db.commit()
+        return jsonify(success=True, suggestions=items, token_usage=token_usage)
     finally:
         db.close()

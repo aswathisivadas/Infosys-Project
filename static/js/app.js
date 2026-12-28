@@ -374,6 +374,7 @@ async function initStudentWorkspace() {
     }
   }
   switchWorkspaceTab(activeWorkspaceTab);
+  refreshStudentTokenSummary().catch(() => {});
 }
 
 function switchWorkspaceTab(tab) {
@@ -748,6 +749,7 @@ async function generateSkillReport() {
     if (data.success) {
       currentUser = data.user;
       renderSkillReport(data.skill_report);
+      refreshStudentTokenSummary("Skill Assessment", data.token_usage || data.skill_report?.token_usage).catch(() => {});
       statusEl.className = "text-xs text-emerald-300";
       statusEl.innerText = "Skill report generated and saved.";
       statusEl.classList.remove("hidden");
@@ -807,6 +809,10 @@ function renderSkillReport(report) {
   scoreBox.appendChild(scVal);
   header.append(hLeft, scoreBox);
   container.appendChild(header);
+
+  if (report.token_usage && report.token_usage.total_tokens) {
+    container.appendChild(makeTokenUsageCard("Gemini Token Usage (Skill Assessment)", report.token_usage));
+  }
 
   // Executive Summary
   const exec = document.createElement("p");
@@ -1056,6 +1062,7 @@ async function handleStudioIdeaSubmit(e) {
       document.getElementById("studio-char-counter").innerText = "0 / 400 chars";
       status.classList.add("hidden");
       renderBlueprintStudio();
+      refreshStudentTokenSummary("Idea Submission (Feasibility)", data.token_usage).catch(() => {});
     } else {
       status.className = "mt-3 text-xs text-rose-300";
       status.innerText = data.error || "Could not evaluate this project idea.";
@@ -1118,6 +1125,19 @@ function renderFeasibilityTab() {
   bScore.append(scLabel, scNum, scVerdict);
   banner.append(bLeft, bScore);
   resultEl.appendChild(banner);
+
+  // Gemini Token Usage Card (Idea Submission + Pipeline Cumulative)
+  const ideaTokens = report.token_usage || {};
+  const pipelineTokens = active.token_summary || {};
+  if (ideaTokens.total_tokens || pipelineTokens.total_tokens) {
+    resultEl.appendChild(makeTokenUsageCard(
+      "Gemini Token Usage (Idea Submission)",
+      ideaTokens.total_tokens ? ideaTokens : pipelineTokens,
+      pipelineTokens.total_tokens && ideaTokens.total_tokens && pipelineTokens.total_tokens !== ideaTokens.total_tokens
+        ? `Pipeline cumulative: ${pipelineTokens.prompt_tokens ?? 0} prompt · ${pipelineTokens.response_tokens ?? 0} response (${pipelineTokens.total_tokens} total tokens)`
+        : ""
+    ));
+  }
 
   // Problem Formulation
   const probCard = document.createElement("div");
@@ -1203,6 +1223,10 @@ function renderScopeTab() {
   head.append(title, stmt, scopeBox);
   wrap.appendChild(head);
 
+  if (s.token_usage && s.token_usage.total_tokens) {
+    wrap.appendChild(makeTokenUsageCard("Gemini Token Usage (Scope Definition)", s.token_usage));
+  }
+
   // Objectives
   wrap.appendChild(makeReportListSection("Project Objectives", s.objectives || [], "text-teal-300", true));
 
@@ -1251,6 +1275,7 @@ async function generateActiveProjectScope() {
     if (data.success && data.scope) {
       active.scope = data.scope;
       renderScopeTab();
+      refreshStudentTokenSummary("Scope Definition", data.token_usage || data.scope?.token_usage).catch(() => {});
       status.className = "text-xs text-emerald-300";
       status.innerText = "Project scope generated and saved.";
       status.classList.remove("hidden");
@@ -1272,9 +1297,40 @@ async function generateActiveProjectScope() {
   }
 }
 
+function makeTokenUsageCard(headingText, usage, subtitleText = "") {
+  const card = document.createElement("div");
+  card.className = "rounded-2xl border border-indigo-400/25 bg-slate-900/80 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3";
+  const left = document.createElement("div");
+  const title = document.createElement("p");
+  title.className = "text-[11px] font-bold uppercase tracking-wider text-indigo-300";
+  title.innerText = headingText;
+  const modelLine = document.createElement("p");
+  modelLine.className = "text-xs text-slate-300 mt-1";
+  const modelName = usage.model || (Array.isArray(usage.models) && usage.models[0]) || "gemini-3.5-flash-lite";
+  modelLine.innerText = `Model: ${modelName}` + (subtitleText ? ` · ${subtitleText}` : "");
+  left.append(title, modelLine);
+
+  const metrics = document.createElement("div");
+  metrics.className = "flex flex-wrap items-center gap-2 text-xs font-mono";
+  [
+    ["Prompt", usage.prompt_tokens ?? 0, "text-sky-300"],
+    ["Response", usage.response_tokens ?? 0, "text-emerald-300"],
+    ["Total", usage.total_tokens ?? 0, "text-teal-200 font-bold"],
+  ].forEach(([lbl, val, cls]) => {
+    const pill = document.createElement("span");
+    pill.className = `rounded-lg border border-surface-border bg-surface-input px-2.5 py-1 ${cls}`;
+    pill.innerText = `${lbl}: ${val}`;
+    metrics.appendChild(pill);
+  });
+
+  card.append(left, metrics);
+  return card;
+}
+
 // --- Tab 4: Timeline Agent Renderer ---
 function renderTimelineTab() {
   const btn = document.getElementById("btn-generate-timeline");
+  const adjustBtn = document.getElementById("btn-adjust-timeline");
   const fullLink = document.getElementById("link-standalone-timeline");
   const status = document.getElementById("timeline-tab-status");
   const container = document.getElementById("studio-timeline-content");
@@ -1285,6 +1341,7 @@ function renderTimelineTab() {
   if (!active) {
     btn.disabled = true;
     btn.innerText = "Submit an Idea First";
+    if (adjustBtn) adjustBtn.classList.add("hidden");
     fullLink.classList.add("hidden");
     container.appendChild(makeEmptyAgentBox("No Active Project Selected", "Create or select a project idea in the Feasibility tab first, then generate its Timeline here."));
     return;
@@ -1298,9 +1355,11 @@ function renderTimelineTab() {
 
   const tl = active.timeline;
   if (!tl || !Array.isArray(tl.weeks)) {
+    if (adjustBtn) adjustBtn.classList.add("hidden");
     container.appendChild(makeEmptyAgentBox("Timeline Not Generated Yet", "Click 'Generate Timeline' above to create a 4–16 week execution plan using the Timeline Agent."));
     return;
   }
+  if (adjustBtn) adjustBtn.classList.remove("hidden");
 
   fullLink.classList.remove("hidden");
   const wrap = document.createElement("div");
@@ -1384,7 +1443,7 @@ async function loadEmbeddedProjectProgress(projectId) {
     document.getElementById(`embedded-active-${projectId}`).textContent = progress.in_progress_tasks ?? 0;
     document.getElementById(`embedded-pending-${projectId}`).textContent = progress.pending_tasks ?? 0;
     document.getElementById(`embedded-progress-caption-${projectId}`).textContent =
-      `${progress.completed_tasks ?? 0} of ${progress.total_tasks ?? 0} tasks completed`;
+      `${progress.completed_tasks ?? 0} of ${progress.total_tasks ?? 0} tasks completed · Schedule: ${data.schedule_health || "On Track"}`;
   } catch (error) {
     const caption = document.getElementById(`embedded-progress-caption-${projectId}`);
     if (caption) caption.textContent = error.message || "Progress is temporarily unavailable.";
@@ -1410,7 +1469,9 @@ async function generateActiveProjectTimeline() {
     const data = await res.json();
     if (data.success && data.timeline) {
       active.timeline = data.timeline;
+      if (data.project) Object.assign(active, data.project);
       renderTimelineTab();
+      refreshStudentTokenSummary("Timeline Planning", data.token_usage || data.timeline?.token_usage).catch(() => {});
       status.className = "text-xs text-emerald-300";
       status.innerText = "Timeline generated and saved.";
       status.classList.remove("hidden");
@@ -1429,6 +1490,57 @@ async function generateActiveProjectTimeline() {
   } finally {
     btn.disabled = false;
     btn.classList.remove("opacity-50");
+  }
+}
+
+async function adjustActiveProjectPlan() {
+  const active = getActiveProject();
+  if (!active) return;
+
+  const btn = document.getElementById("btn-adjust-timeline");
+  const status = document.getElementById("timeline-tab-status");
+  if (btn) {
+    btn.disabled = true;
+    btn.classList.add("opacity-50");
+    btn.innerText = "Adjusting Plan…";
+  }
+  status.className = "text-xs text-slate-300";
+  status.innerText = "Adaptive Planner Agent is evaluating your tasks, progress reports, and risks…";
+  status.classList.remove("hidden");
+
+  try {
+    const res = await fetch(`/api/project/${active.id}/progress/adjust-plan`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ force_adjust: true, trigger_source: "studio_manual" }),
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      if (data.timeline) active.timeline = data.timeline;
+      renderTimelineTab();
+      const adj = data.plan_adjustment || {};
+      refreshStudentTokenSummary("Adaptive Plan Adjustment", adj.token_usage || data.token_usage).catch(() => {});
+      status.className = "text-xs text-emerald-300";
+      status.innerText = adj.adjustment_applied
+        ? `Plan Adjusted (${adj.schedule_health || "Updated"}): ${adj.trigger_reason || "Timeline rebalanced."}`
+        : `Evaluated (${adj.schedule_health || "On Track"}): ${adj.trigger_reason || "No changes needed."}`;
+      status.classList.remove("hidden");
+    } else {
+      status.className = "text-xs text-rose-300";
+      status.innerText = data.error || "Unable to adjust project plan.";
+      status.classList.remove("hidden");
+    }
+  } catch (err) {
+    console.error(err);
+    status.className = "text-xs text-rose-300";
+    status.innerText = "Network error invoking Adaptive Planner Agent.";
+    status.classList.remove("hidden");
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove("opacity-50");
+      btn.innerText = "Adjust Plan from Progress";
+    }
   }
 }
 
@@ -1904,6 +2016,7 @@ async function generateActiveProjectTechnologyStack() {
 
       project.technology_stack_status =
         data.technology_stack_status;
+      refreshStudentTokenSummary("Technology Stack", data.token_usage || data.technology_stack_report?.token_usage).catch(() => {});
     }
 
   } catch (err) {
@@ -2012,6 +2125,7 @@ async function generateActiveProjectRiskAssessment() {
     active.risk_assessment = data.risk_assessment;
 
     renderRiskAssessmentReport(data.risk_assessment);
+    refreshStudentTokenSummary("Risk Assessment", data.token_usage || data.risk_assessment?.token_usage).catch(() => {});
 
     status.className = "text-xs text-emerald-300";
     status.innerText = "Risk assessment generated and saved.";
@@ -2124,6 +2238,9 @@ function renderRiskAssessmentReport(report) {
 
   header.appendChild(metadata);
   container.appendChild(header);
+  if (report.token_usage && report.token_usage.total_tokens) {
+    container.appendChild(makeTokenUsageCard("Gemini Token Usage (Risk Assessment)", report.token_usage));
+  }
 
   // Small summary cards
   const summaryGrid = createElement("div", "grid grid-cols-2 xl:grid-cols-4 gap-2");
@@ -2547,8 +2664,96 @@ function renderTechnologyStackReport(report) {
   );
 
   container.appendChild(reasoning);
+  if (report.token_usage && report.token_usage.total_tokens) {
+    container.prepend(makeTokenUsageCard("Gemini Token Usage (Technology Stack)", report.token_usage));
+  }
 }
 
+
+// Universal Student Token Telemetry Strip & Drawer
+function toggleStudentTokenDrawer() {
+  const drawer = document.getElementById("student-token-drawer");
+  if (!drawer) return;
+  const opening = drawer.classList.contains("hidden");
+  drawer.classList.toggle("hidden");
+  if (opening) refreshStudentTokenSummary().catch(() => {});
+}
+
+async function refreshStudentTokenSummary(lastFeature = "", lastUsage = null) {
+  const totalPill = document.getElementById("student-token-pill-total");
+  const lastPill = document.getElementById("student-token-pill-last");
+  if (lastPill && lastUsage && lastUsage.total_tokens) {
+    lastPill.textContent = `Last (${lastFeature || "Prompt"}): ${lastUsage.prompt_tokens ?? 0} prompt + ${lastUsage.response_tokens ?? 0} response = ${lastUsage.total_tokens} total [${lastUsage.model || "gemini"}]`;
+  }
+  try {
+    const res = await fetch("/api/tokens/summary", { credentials: "same-origin" });
+    const data = await res.json();
+    if (!res.ok || !data.success) return;
+    const t = data.totals || {};
+    if (totalPill) {
+      const mods = Array.isArray(t.models) && t.models.length ? ` · ${t.models.join(", ")}` : "";
+      totalPill.textContent = `${t.prompt_tokens ?? 0} prompt · ${t.response_tokens ?? 0} response (${t.total_tokens ?? 0} total across ${t.calls ?? 0} runs)${mods}`;
+    }
+    const recentList = Array.isArray(data.recent_prompts) ? data.recent_prompts : [];
+    if (lastPill && !lastUsage && recentList.length) {
+      const latest = recentList[0];
+      lastPill.textContent = `Latest (${latest.feature_name}): ${latest.prompt_tokens} in + ${latest.response_tokens} out = ${latest.total_tokens} total [${latest.model}]`;
+    }
+
+    const featWrap = document.getElementById("student-token-features");
+    if (featWrap) {
+      featWrap.replaceChildren();
+      const features = Array.isArray(data.by_feature) ? data.by_feature : [];
+      if (!features.length) {
+        const empty = document.createElement("p");
+        empty.className = "text-xs text-slate-400";
+        empty.textContent = "No token logs recorded yet.";
+        featWrap.appendChild(empty);
+      } else {
+        features.forEach((f) => {
+          const card = document.createElement("div");
+          card.className = "rounded-xl border border-surface-border bg-surface-input p-3 space-y-1";
+          const h = document.createElement("p");
+          h.className = "text-xs font-bold text-teal-300";
+          h.textContent = `${f.feature} (${f.calls}x)`;
+          const nums = document.createElement("p");
+          nums.className = "text-xs font-mono text-slate-200";
+          nums.textContent = `${f.prompt_tokens} in + ${f.response_tokens} out = ${f.total_tokens} total`;
+          const m = document.createElement("p");
+          m.className = "text-[10px] text-slate-400";
+          m.textContent = (f.models || []).join(", ");
+          card.append(h, nums, m);
+          featWrap.appendChild(card);
+        });
+      }
+    }
+
+    const recentWrap = document.getElementById("student-token-recent");
+    if (recentWrap) {
+      recentWrap.replaceChildren();
+      if (recentList.length) {
+        const table = document.createElement("table");
+        table.className = "w-full text-left text-xs text-slate-300";
+        table.innerHTML = "<thead class='text-[10px] uppercase text-slate-400 border-b border-surface-border'><tr><th class='py-2 pr-3'>Feature</th><th class='py-2 pr-3'>Prompt</th><th class='py-2 pr-3'>Model</th><th class='py-2 pr-3'>Prompt</th><th class='py-2 pr-3'>Response</th><th class='py-2'>Total</th></tr></thead><tbody></tbody>";
+        const tbody = table.querySelector("tbody");
+        recentList.slice(0, 12).forEach((row) => {
+          const tr = document.createElement("tr");
+          tr.className = "border-b border-surface-border/40";
+          [row.feature_name, row.prompt_preview || "—", row.model, row.prompt_tokens, row.response_tokens, row.total_tokens].forEach((val) => {
+            const td = document.createElement("td");
+            td.className = "py-1.5 pr-3";
+            td.textContent = String(val ?? "");
+            tr.appendChild(td);
+          });
+          tbody.appendChild(tr);
+        });
+        recentWrap.appendChild(table);
+      }
+    }
+  } catch (err) {
+    console.warn("Token telemetry fetch skipped:", err);
+  }
+}
 
 // Remember the project selected inside the floating chat without changing the studio.
 window.addEventListener("message", event => {

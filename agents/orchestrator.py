@@ -5,18 +5,21 @@ and Skill Assessment Hub agents on a compatible common ground without modifying
 the specialized agent implementations.
 """
 
+import json
 import os
 from typing import Dict, Any, List
 
 from google import genai
 from google.genai import types
+from .adaptive_planner_agent import AdaptivePlannerAgent
 from .feasibility_agent import FeasibilityAgent
-from .technology_stack_agent import TechnologyStackAgent
+from .technology_stack_agent import TechnologyStackAgent, TechnologyStackReport
 from .timeline_agent import TimelineAgent
 from .skill_analysis_agent import SkillAnalysisAgent
 from .Risk_assessment_agent import RiskAssessmentAgent
+from .token_tracker import count_gemini_tokens, extract_usage_metadata
 
-FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite"]
+FALLBACK_MODELS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 
 
 class AgentOrchestrator:
@@ -25,6 +28,7 @@ class AgentOrchestrator:
         self.feasibility_agent = FeasibilityAgent(mode=mode)
         self.timeline_agent = TimelineAgent()
         self.skill_analysis_agent = SkillAnalysisAgent()
+        self.adaptive_planner_agent = AdaptivePlannerAgent()
         self.technology_stack_agent = None
         self.risk_assessment_agent = RiskAssessmentAgent()
 
@@ -59,7 +63,7 @@ class AgentOrchestrator:
 
     def create_timeline(self, project: Dict[str, Any]) -> Dict[str, Any]:
         """Delegate timeline generation with all currently saved agent reports."""
-        return self.timeline_agent.generate_plan(
+        result = self.timeline_agent.generate_plan(
             project_title=project.get("title", "Academic Project"),
             idea_text=project.get("raw_description", ""),
             domain=project.get("domain", "General Computing"),
@@ -70,14 +74,40 @@ class AgentOrchestrator:
             scope_report=project.get("scope_report"),
             technology_stack_report=project.get("technology_stack_report"),
         )
-    
+        if isinstance(result, dict) and not result.get("token_usage"):
+            model_used = self._candidate_models(os.getenv("GEMINI_MODEL"))[0]
+            prompt_payload = json.dumps(
+                {
+                    "title": project.get("title", "Academic Project"),
+                    "domain": project.get("domain", "General Computing"),
+                    "raw_description": project.get("raw_description", ""),
+                    "feasibility_report": project.get("feasibility_report"),
+                    "scope_report": project.get("scope_report"),
+                    "technology_stack_report": project.get("technology_stack_report"),
+                    "skill_report": project.get("skill_report"),
+                    "student_skills": project.get("student_skills"),
+                },
+                ensure_ascii=False,
+                default=str,
+            )
+            result["token_usage"] = count_gemini_tokens(
+                prompt_text=prompt_payload,
+                response_text=json.dumps(result, ensure_ascii=False, default=str),
+                model_name=model_used,
+            )
+        return result
 
     def create_risk_assessment(self, project):
         """
-        Generate a project risk assessment report.
+        Generate a project risk assessment report using a healthy Gemini model when available.
         """
+        healthy_model = self._candidate_models(os.getenv("GEMINI_MODEL"))[0]
+        if getattr(self.risk_assessment_agent, "gemini_model", None) in (
+            None, "", "gemini-3.8-flash", "gemini-3.7-flash"
+        ):
+            self.risk_assessment_agent.gemini_model = healthy_model
 
-        return self.risk_assessment_agent.generate_risk_assessment(
+        result = self.risk_assessment_agent.generate_risk_assessment(
             project_name=project.get("title", "Academic Project"),
             project_idea=project.get("raw_description", ""),
             domain=project.get("domain", "General Computing"),
@@ -87,6 +117,28 @@ class AgentOrchestrator:
             technology_report=project.get("technology_stack_report", {}),
             timeline_report=project.get("timeline_report", {})
         )
+        if isinstance(result, dict) and not result.get("token_usage"):
+            model_used = result.get("model_used") or healthy_model
+            prompt_payload = json.dumps(
+                {
+                    "title": project.get("title", "Academic Project"),
+                    "raw_description": project.get("raw_description", ""),
+                    "domain": project.get("domain", "General Computing"),
+                    "student_profile": project.get("student_profile", {}),
+                    "feasibility_report": project.get("feasibility_report", {}),
+                    "scope_report": project.get("scope_report", {}),
+                    "technology_stack_report": project.get("technology_stack_report", {}),
+                    "timeline_report": project.get("timeline_report", {}),
+                },
+                ensure_ascii=False,
+                default=str,
+            )
+            result["token_usage"] = count_gemini_tokens(
+                prompt_text=prompt_payload,
+                response_text=json.dumps(result, ensure_ascii=False, default=str),
+                model_name=model_used if "gemini" in str(model_used) else healthy_model,
+            )
+        return result
 
     def create_scope(
         self,
@@ -179,11 +231,13 @@ Revision context:
                 scope_data = sda.validate_scope(output_text)
                 result = scope_data.model_dump()
                 result["generated_by"] = f"Scope Definition Agent ({model_name})"
+                result["token_usage"] = extract_usage_metadata(response, model_name=model_name)
                 return result
             except Exception as err:
                 last_error = err
 
         raise ValueError(f"Scope Definition Agent failed: {last_error}")
+
     def create_technology_stack(
         self,
         idea_text: str,
@@ -192,19 +246,110 @@ Revision context:
         feasibility_report=None,
         scope_report=None
     ) -> Dict[str, Any]:
+        candidate_models = self._candidate_models(os.getenv("GEMINI_MODEL"))
+        primary_model = candidate_models[0]
 
-        if self.technology_stack_agent is None:
+        if (
+            self.technology_stack_agent is None
+            or getattr(self.technology_stack_agent, "model_name", None) != primary_model
+        ):
             self.technology_stack_agent = TechnologyStackAgent(
-                mode="gemini"
+                mode="gemini",
+                model_name=primary_model,
             )
 
-        return self.technology_stack_agent.recommend_stack(
-            idea_text=idea_text,
-            domain=domain,
-            student_profile=student_profile,
-            feasibility_report=feasibility_report or {},
-            scope_report=scope_report or {}
+        last_error = None
+        try:
+            result = self.technology_stack_agent.recommend_stack(
+                idea_text=idea_text,
+                domain=domain,
+                student_profile=student_profile,
+                feasibility_report=feasibility_report or {},
+                scope_report=scope_report or {}
+            )
+            if isinstance(result, dict):
+                if not result.get("model"):
+                    result["model"] = primary_model
+                if not result.get("token_usage"):
+                    prompt_payload = json.dumps(
+                        {
+                            "idea_text": idea_text,
+                            "domain": domain,
+                            "student_profile": student_profile,
+                            "feasibility_report": feasibility_report or {},
+                            "scope_report": scope_report or {},
+                        },
+                        ensure_ascii=False,
+                        default=str,
+                    )
+                    result["token_usage"] = count_gemini_tokens(
+                        prompt_text=prompt_payload,
+                        response_text=json.dumps(result, ensure_ascii=False, default=str),
+                        model_name=primary_model,
+                    )
+            return result
+        except Exception as err:
+            last_error = err
+
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError(f"Technology Stack Agent failed: {last_error}")
+
+        client = self._build_fast_client(api_key)
+        prompt = (
+            "You are the Technology Stack Agent for an academic project mentor.\n"
+            "Analyze the project context and student skills to recommend a practical, cohesive tech stack.\n\n"
+            f"Domain: {domain}\n"
+            f"Project Idea: {idea_text}\n"
+            f"Student Profile (JSON): {json.dumps(student_profile or {}, ensure_ascii=False, default=str)}\n"
+            f"Feasibility Report (JSON): {json.dumps(feasibility_report or {}, ensure_ascii=False, default=str)}\n"
+            f"Scope Report (JSON): {json.dumps(scope_report or {}, ensure_ascii=False, default=str)}\n"
         )
+
+        for model_name in candidate_models:
+            try:
+                response = client.models.generate_content(
+                    model=model_name,
+                    contents=prompt,
+                    config=types.GenerateContentConfig(
+                        response_mime_type="application/json",
+                        response_schema=TechnologyStackReport,
+                    ),
+                )
+                output_text = getattr(response, "text", None)
+                if not output_text:
+                    raise ValueError("Technology Stack Agent fallback returned an empty response.")
+                report = TechnologyStackReport.model_validate_json(output_text).model_dump()
+                report["model"] = model_name
+                report["generated_by"] = f"Technology Stack Agent ({model_name})"
+                report["token_usage"] = extract_usage_metadata(response, model_name=model_name)
+                return report
+            except Exception as err:
+                last_error = err
+
+        raise ValueError(f"Technology Stack Agent failed: {last_error}")
+
+    def adjust_project_plan(
+        self,
+        project: Dict[str, Any],
+        tasks: List[Dict[str, Any]],
+        progress_updates: List[Dict[str, Any]] | None = None,
+        latest_update: Dict[str, Any] | None = None,
+        student_skills: List[str] | None = None,
+        risk_report: Dict[str, Any] | None = None,
+        force_adjust: bool = False,
+    ) -> Dict[str, Any]:
+        """Evaluate progress updates/blockers and adjust timeline via AdaptivePlannerAgent."""
+        return self.adaptive_planner_agent.adjust_plan(
+            project=project,
+            tasks=tasks,
+            progress_updates=progress_updates,
+            latest_update=latest_update,
+            student_skills=student_skills,
+            risk_report=risk_report,
+            force_adjust=force_adjust,
+        )
+
     def process_new_project_idea(
         self,
         idea_text: str,
@@ -221,10 +366,32 @@ Revision context:
             student_profile=student_profile
         )
 
+        prompt_model = self._candidate_models(os.getenv("GEMINI_MODEL"))[0]
+        try:
+            prompt_text = self.feasibility_agent.prompt_template.format(
+                idea_text=idea_text,
+                domain=domain,
+                student_name=student_profile.get("name", "Student"),
+                degree=student_profile.get("degree", "B.Tech / B.E."),
+                skills=", ".join(student_profile.get("skills", []) or []) or "None listed",
+                interests=", ".join(student_profile.get("interests", []) or []) or "Not specified",
+            )
+        except Exception:
+            prompt_text = f"Domain: {domain}\nIdea: {idea_text}\nProfile: {json.dumps(student_profile, default=str)}"
+
+        token_usage = count_gemini_tokens(
+            prompt_text=prompt_text,
+            response_text=json.dumps(feasibility_result, ensure_ascii=False, default=str),
+            model_name=prompt_model,
+        )
+        if isinstance(feasibility_result, dict):
+            feasibility_result["token_usage"] = token_usage
+
         return {
             "status": "evaluated",
             "welcome_banner": feasibility_result.get("welcome_banner", "Let's start working on it!"),
             "feasibility_score": feasibility_result.get("feasibility_score", 0),
             "feasibility_verdict": feasibility_result.get("feasibility_verdict", ""),
-            "feasibility_report": feasibility_result
+            "feasibility_report": feasibility_result,
+            "token_usage": token_usage,
         }

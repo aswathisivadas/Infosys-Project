@@ -2,7 +2,18 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker, scoped_session
 
 from config import Config
-from models import Base, User, ProjectIdea, AgentLog, ProjectTask, ProgressUpdate
+from models import (
+    Base,
+    User,
+    ProjectIdea,
+    AgentLog,
+    ProjectTask,
+    ProgressUpdate,
+    PlanAdjustment,
+    ChatMessage,
+    TokenUsageLog,
+    FacultyChatMessage,
+)
 
 
 engine = create_engine(
@@ -123,6 +134,32 @@ def init_db():
                 text(
                     "ALTER TABLE users "
                     "ADD COLUMN skill_report_json TEXT DEFAULT '{}'"
+                )
+            )
+
+    log_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("agent_logs")
+    }
+    chat_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("chat_messages")
+    }
+
+    with engine.begin() as connection:
+        if "token_usage_json" not in log_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE agent_logs "
+                    "ADD COLUMN token_usage_json TEXT DEFAULT '{}'"
+                )
+            )
+
+        if "token_usage_json" not in chat_columns:
+            connection.execute(
+                text(
+                    "ALTER TABLE chat_messages "
+                    "ADD COLUMN token_usage_json TEXT DEFAULT '{}'"
                 )
             )
 

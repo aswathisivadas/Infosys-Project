@@ -277,8 +277,128 @@ async function loadProjectProgress() {
   document.getElementById("total-count").textContent = progress.total_tasks ?? taskRecords.length;
   document.getElementById("progress-caption").textContent = `${progress.completed_tasks ?? 0} of ${progress.total_tasks ?? taskRecords.length} tasks completed`;
   document.getElementById("progress-sync-label").textContent = "Synced with your project records";
+  renderScheduleHealth(data.schedule_health || "On Track");
+  renderAdjustmentHistory(data.plan_adjustments || []);
   // Re-render task rows now that task database IDs and statuses are available.
   if (currentTimeline) renderTimeline(currentTimeline);
+}
+
+function renderScheduleHealth(health) {
+  const badge = document.getElementById("schedule-health-badge");
+  if (!badge) return;
+  const normalized = String(health || "On Track");
+  badge.textContent = `Schedule: ${normalized}`;
+  if (normalized === "Behind Schedule") {
+    badge.className = "rounded-full border border-rose-400/35 bg-rose-500/15 px-3 py-1 text-xs font-semibold text-rose-200";
+  } else if (normalized === "At Risk") {
+    badge.className = "rounded-full border border-amber-400/35 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-200";
+  } else {
+    badge.className = "rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-300";
+  }
+}
+
+function renderAdjustmentBanner(adjustment) {
+  const banner = document.getElementById("adjustment-banner");
+  if (!banner || !adjustment) return;
+  const applied = Boolean(adjustment.adjustment_applied);
+  const titleEl = document.getElementById("adjustment-banner-title");
+  const reasonEl = document.getElementById("adjustment-banner-reason");
+  const changesEl = document.getElementById("adjustment-banner-changes");
+  const tokensEl = document.getElementById("adjustment-banner-tokens");
+
+  banner.classList.remove("hidden");
+  titleEl.textContent = applied
+    ? `Adaptive Plan Updated · ${adjustment.schedule_health || "Adjusted"}`
+    : `Progress Check · ${adjustment.schedule_health || "On Track"}`;
+  reasonEl.textContent = adjustment.trigger_reason || "Plan evaluated against your latest progress update.";
+
+  const usage = adjustment.token_usage || {};
+  tokensEl.textContent = usage.total_tokens
+    ? `${usage.model || "gemini"} · ${usage.prompt_tokens ?? 0} in / ${usage.response_tokens ?? 0} out (${usage.total_tokens} tokens)`
+    : "";
+
+  changesEl.replaceChildren();
+  const lines = [
+    ...(Array.isArray(adjustment.changes_made) ? adjustment.changes_made : []),
+    ...(Array.isArray(adjustment.mitigation_actions) ? adjustment.mitigation_actions.map(a => `Mitigation: ${a}`) : []),
+  ];
+  lines.forEach(item => {
+    const li = document.createElement("li");
+    li.textContent = item;
+    changesEl.appendChild(li);
+  });
+}
+
+function renderAdjustmentHistory(adjustments) {
+  const container = document.getElementById("adjustment-history");
+  const countEl = document.getElementById("adjustment-count");
+  if (!container) return;
+  const list = Array.isArray(adjustments) ? adjustments : [];
+  if (countEl) {
+    countEl.textContent = `${list.length} ${list.length === 1 ? "adjustment" : "adjustments"}`;
+  }
+  container.replaceChildren();
+  if (!list.length) {
+    const empty = document.createElement("p");
+    empty.className = "text-xs text-slate-500";
+    empty.textContent = "No automated timeline adjustments yet.";
+    container.appendChild(empty);
+    return;
+  }
+  list.forEach(item => {
+    const box = document.createElement("div");
+    box.className = "rounded-xl border border-teal-400/20 bg-slate-950/35 p-3 space-y-1.5";
+    const head = document.createElement("div");
+    head.className = "flex items-center justify-between gap-2 text-[11px]";
+    const tag = document.createElement("span");
+    tag.className = "font-bold text-teal-300";
+    tag.textContent = `${item.schedule_health || "Adjusted"} · ${(item.trigger_source || "update").replace("_", " ")}`;
+    const dt = document.createElement("span");
+    dt.className = "text-slate-500";
+    dt.textContent = item.created_at ? new Date(item.created_at).toLocaleDateString() : "";
+    head.append(tag, dt);
+    const reason = document.createElement("p");
+    reason.className = "text-xs text-slate-300";
+    reason.textContent = item.trigger_reason || "";
+    box.append(head, reason);
+    if (Array.isArray(item.changes_made) && item.changes_made.length) {
+      const ul = document.createElement("ul");
+      ul.className = "list-disc pl-4 text-[11px] text-slate-400 space-y-0.5";
+      item.changes_made.slice(0, 3).forEach(ch => {
+        const li = document.createElement("li");
+        li.textContent = ch;
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+    }
+    container.appendChild(box);
+  });
+}
+
+async function triggerManualPlanAdjustment() {
+  if (!currentProjectId) return;
+  const btn = document.getElementById("adjust-plan-btn");
+  if (btn) {
+    btn.disabled = true;
+    btn.textContent = "Evaluating plan…";
+  }
+  try {
+    const data = await apiRequest(`/api/project/${currentProjectId}/progress/adjust-plan`, {
+      method: "POST",
+      body: JSON.stringify({ force_adjust: true })
+    });
+    if (data.timeline) currentTimeline = data.timeline;
+    if (Array.isArray(data.tasks)) taskRecords = data.tasks;
+    if (data.plan_adjustment) renderAdjustmentBanner(data.plan_adjustment);
+    await loadProjectProgress();
+  } catch (error) {
+    showMessage("progress-sync-label", error.message || "Unable to adjust plan.", true);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = "Re-evaluate & Adjust Plan";
+    }
+  }
 }
 
 async function updateTaskStatus(taskId, newStatus, selectElement) {
@@ -323,15 +443,24 @@ async function submitProgressReport(event) {
   button.disabled = true;
   button.textContent = "Submitting…";
   try {
-    await apiRequest(`/api/project/${currentProjectId}/progress-updates`, {
+    const data = await apiRequest(`/api/project/${currentProjectId}/progress-updates`, {
       method: "POST",
       body: JSON.stringify(payload)
     });
     document.getElementById("progress-report-form").reset();
-    showMessage("report-form-message", "Your weekly report has been saved.");
+    if (data.plan_adjustment) {
+      renderAdjustmentBanner(data.plan_adjustment);
+      renderScheduleHealth(data.plan_adjustment.schedule_health || "On Track");
+    }
+    if (data.timeline) currentTimeline = data.timeline;
+    if (Array.isArray(data.tasks)) taskRecords = data.tasks;
+    const toastMsg = data.plan_adjustment?.adjustment_applied
+      ? "Weekly report saved and project timeline automatically adjusted!"
+      : "Your weekly report has been saved.";
+    showMessage("report-form-message", toastMsg);
     document.getElementById("report-dialog").close();
-    document.getElementById("report-toast").textContent = "Your weekly report has been saved.";
-    await loadProgressReports().catch(() => {
+    document.getElementById("report-toast").textContent = toastMsg;
+    await Promise.all([loadProgressReports(), loadProjectProgress()]).catch(() => {
       document.getElementById("report-toast").textContent = "Report saved. Refresh to see the latest reports.";
     });
   } catch (error) {

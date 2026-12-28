@@ -18,9 +18,12 @@ def generate_with_fallback(
         "gemini-3.1-flash-lite"
     )
 
+    unhealthy = {"gemini-3.8-flash", "gemini-3.7-flash", "local-feasibility-v1"}
+    preferred = "gemini-3.5-flash-lite" if primary_model in unhealthy else primary_model
     models = list(dict.fromkeys([
-        primary_model,
-        fallback_model
+        preferred,
+        "gemini-3.5-flash-lite",
+        fallback_model,
     ]))
 
     last_error = None

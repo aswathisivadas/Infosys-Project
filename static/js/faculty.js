@@ -78,6 +78,9 @@ function showFacultyView(view) {
   document.querySelectorAll("[data-faculty-panel]").forEach(panel => {
     panel.hidden = !panel.dataset.facultyPanel.split(" ").includes(view);
   });
+  if (view === "chat") loadFacultyChatHistory().catch(() => {});
+  if (view === "tokens") loadFacultyTokenSummary().catch(() => {});
+  if (view === "qa") loadFacultyDeliverables().catch(() => {});
 }
 
 function renderFacultyRoster() {
@@ -248,6 +251,15 @@ function renderFacultyStudent() {
       facultySectionTile("risk", "Risk & health", item.risk_level || "No recorded risk level", "risk", item.id)
     );
     card.append(grid);
+    if (item.id) {
+      const chatLink = facultyElement("a", "faculty-link", "Open Student Project AI Chat →");
+      chatLink.href = `/project/${item.id}/chatbot`;
+      chatLink.target = "_blank";
+      chatLink.rel = "noopener";
+      chatLink.style.display = "inline-block";
+      chatLink.style.marginTop = ".65rem";
+      card.append(chatLink);
+    }
     panel.append(card);
   });
 }
@@ -463,11 +475,453 @@ async function loadFacultyData(quiet = false) {
       "faculty-risk": facultyProjects.filter((p) => p.health === "At risk").length,
     };
     Object.entries(stats).forEach(([id, value]) => { facultyById(id).textContent = value; });
+    renderFacultyCharts(data.analytics || {}, facultyProjects);
+    populateFacultyChatSelectors();
     renderFacultyRoster();
     renderFacultyPriority();
       facultyStatus(`${facultyStudents.length} students in your roster.`);
   } catch (error) { if (!quiet) facultyStatus(error.message); }
   finally { facultyLoading = false; }
+}
+
+function facultySvgEl(tag, attrs = {}) {
+  const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, String(v)));
+  return el;
+}
+
+function renderFacultyCharts(analytics, projects) {
+  renderHealthDonutChart(analytics, projects);
+  renderProgressFeasibilityChart(analytics, projects);
+  renderRiskDomainChart(analytics, projects);
+  renderPipelineArchitectureDiagram(analytics, projects);
+}
+
+function renderHealthDonutChart(analytics, projects) {
+  const container = facultyById("faculty-chart-health");
+  if (!container) return;
+  container.replaceChildren();
+  const pill = facultyById("faculty-avg-completion-pill");
+  if (pill) pill.textContent = `Avg progress: ${analytics.average_completion ?? 0}%`;
+
+  const counts = analytics.health_counts || {
+    "On track": projects.filter(p => p.health === "On track").length,
+    "Needs attention": projects.filter(p => p.health === "Needs attention").length,
+    "At risk": projects.filter(p => p.health === "At risk").length,
+    "No tracking": projects.filter(p => !["On track", "Needs attention", "At risk"].includes(p.health)).length,
+  };
+  const segments = [
+    ["On track", counts["On track"] || 0, "#34d399"],
+    ["Needs attention", counts["Needs attention"] || 0, "#fbbf24"],
+    ["At risk", counts["At risk"] || 0, "#fb7185"],
+    ["No tracking", counts["No tracking"] || 0, "#64748b"],
+  ];
+  const total = segments.reduce((acc, s) => acc + s[1], 0);
+  if (!total) {
+    container.append(facultyElement("p", "faculty-empty", "Add supervised projects to visualize health distribution."));
+    return;
+  }
+
+  const wrap = facultyElement("div", "faculty-donut-wrap");
+  const svg = facultySvgEl("svg", { viewBox: "0 0 120 120", width: "136", height: "136", role: "img", "aria-label": "Project health donut chart" });
+  const r = 44;
+  const circ = 2 * Math.PI * r;
+  let offset = 0;
+  segments.forEach(([, val, color]) => {
+    if (!val) return;
+    const frac = val / total;
+    const arc = facultySvgEl("circle", {
+      cx: 60, cy: 60, r,
+      fill: "none", stroke: color, "stroke-width": 16,
+      "stroke-dasharray": `${frac * circ} ${circ}`,
+      "stroke-dashoffset": -offset,
+      transform: "rotate(-90 60 60)",
+    });
+    svg.append(arc);
+    offset += frac * circ;
+  });
+  const centerNum = facultySvgEl("text", { x: 60, y: 58, "text-anchor": "middle", fill: "#f8fafc", "font-size": 20, "font-weight": 800 });
+  centerNum.textContent = String(total);
+  const centerLbl = facultySvgEl("text", { x: 60, y: 74, "text-anchor": "middle", fill: "#94a3b8", "font-size": 9 });
+  centerLbl.textContent = "projects";
+  svg.append(centerNum, centerLbl);
+
+  const legend = facultyElement("div", "faculty-donut-legend");
+  segments.forEach(([label, val, color]) => {
+    const row = facultyElement("div", "faculty-legend-item");
+    const dot = facultyElement("span", "faculty-legend-dot");
+    dot.style.background = color;
+    row.append(dot, facultyElement("span", "", `${label}: ${val} (${Math.round((val / total) * 100)}%)`));
+    legend.append(row);
+  });
+  wrap.append(svg, legend);
+  container.append(wrap);
+}
+
+function renderProgressFeasibilityChart(analytics, projects) {
+  const container = facultyById("faculty-chart-progress");
+  if (!container) return;
+  container.replaceChildren();
+  const fPill = facultyById("faculty-avg-feasibility-pill");
+  if (fPill) fPill.textContent = `Avg feasibility: ${analytics.average_feasibility ?? 0}%`;
+
+  const bars = Array.isArray(analytics.project_bars) && analytics.project_bars.length
+    ? analytics.project_bars
+    : projects.slice(0, 6).map(p => ({
+        title: p.title, student_name: p.student_name,
+        completion: p.completion_percentage || 0, feasibility: p.feasibility_score || 0,
+      }));
+  if (!bars.length) {
+    container.append(facultyElement("p", "faculty-empty", "No project telemetry recorded yet."));
+    return;
+  }
+
+  const legend = facultyElement("div", "faculty-donut-legend");
+  legend.style.gridTemplateColumns = "repeat(2, max-content)";
+  legend.style.display = "grid";
+  legend.style.gap = "1rem";
+  [["Task Completion %", "#2dd4bf"], ["Feasibility Score %", "#818cf8"]].forEach(([lbl, col]) => {
+    const item = facultyElement("div", "faculty-legend-item");
+    const dot = facultyElement("span", "faculty-legend-dot");
+    dot.style.background = col;
+    item.append(dot, facultyElement("span", "", lbl));
+    legend.append(item);
+  });
+  container.append(legend);
+
+  bars.slice(0, 5).forEach(b => {
+    const row = facultyElement("div", "faculty-bar-row");
+    const lbl = facultyElement("div", "faculty-bar-label");
+    lbl.append(
+      facultyElement("span", "", `${b.title} (${b.student_name})`),
+      facultyElement("span", "", `${b.completion}% / ${b.feasibility}%`)
+    );
+    const pair = facultyElement("div", "faculty-bar-pair");
+    const t1 = facultyElement("div", "faculty-bar-track");
+    const f1 = facultyElement("div", "faculty-bar-fill-a");
+    f1.style.width = `${Math.min(100, Math.max(0, b.completion))}%`;
+    t1.append(f1);
+    const t2 = facultyElement("div", "faculty-bar-track");
+    const f2 = facultyElement("div", "faculty-bar-fill-b");
+    f2.style.width = `${Math.min(100, Math.max(0, b.feasibility))}%`;
+    t2.append(f2);
+    pair.append(t1, t2);
+    row.append(lbl, pair);
+    container.append(row);
+  });
+}
+
+function renderRiskDomainChart(analytics, projects) {
+  const container = facultyById("faculty-chart-risks");
+  if (!container) return;
+  container.replaceChildren();
+  const rCounts = analytics.risk_counts || {};
+  const entries = [
+    ["Critical", rCounts.Critical || 0, "#f43f5e"],
+    ["High", rCounts.High || 0, "#fb923c"],
+    ["Medium", rCounts.Medium || 0, "#fbbf24"],
+    ["Low", rCounts.Low || 0, "#34d399"],
+    ["Unassessed", rCounts.Unassessed || 0, "#64748b"],
+  ];
+  const maxVal = Math.max(1, ...entries.map(e => e[1]));
+  if (!projects.length) {
+    container.append(facultyElement("p", "faculty-empty", "No risk assessments across roster yet."));
+    return;
+  }
+  entries.forEach(([label, count, color]) => {
+    const row = facultyElement("div", "faculty-bar-row");
+    const lbl = facultyElement("div", "faculty-bar-label");
+    lbl.append(facultyElement("span", "", `${label} Risk`), facultyElement("span", "", `${count} project(s)`));
+    const track = facultyElement("div", "faculty-bar-track");
+    const fill = facultyElement("div", "faculty-bar-fill-a");
+    fill.style.width = `${Math.round((count / maxVal) * 100)}%`;
+    fill.style.background = color;
+    track.append(fill);
+    row.append(lbl, track);
+    container.append(row);
+  });
+  const domains = Object.entries(analytics.domain_counts || {});
+  if (domains.length) {
+    const domWrap = facultyElement("div", "faculty-chat-suggestions");
+    domains.slice(0, 5).forEach(([dom, cnt]) => {
+      domWrap.append(facultyElement("span", "faculty-pill", `${dom}: ${cnt}`));
+    });
+    container.append(domWrap);
+  }
+}
+
+function renderPipelineArchitectureDiagram(analytics, projects) {
+  const container = facultyById("faculty-diagram-pipeline");
+  if (!container) return;
+  container.replaceChildren();
+  const s = analytics.stage_counts || {};
+  const total = projects.length;
+  const stages = [
+    ["1. Feasibility", `${s.Feasibility ?? 0}/${total}`],
+    ["2. Scope", `${s.Scope ?? 0}/${total}`],
+    ["3. Tech Stack", `${s["Tech Stack"] ?? 0}/${total}`],
+    ["4. Timeline", `${s.Timeline ?? 0}/${total}`],
+    ["5. Risk", `${s.Risk ?? 0}/${total}`],
+    ["6. Tracking", `${s.Tracking ?? 0}/${total}`],
+  ];
+  const diag = facultyElement("div", "faculty-pipeline-diagram");
+  stages.forEach(([name, ratio], idx) => {
+    const node = facultyElement("div", "faculty-pipe-node");
+    node.append(facultyElement("strong", "", name), facultyElement("span", "", ratio));
+    diag.append(node);
+    if (idx < stages.length - 1) diag.append(facultyElement("span", "faculty-pipe-arrow", "→"));
+  });
+  container.append(diag, facultyElement("p", "faculty-note", "Live pipeline completion across your supervised student projects."));
+}
+
+/* Faculty AI Co-Mentor Chat */
+function populateFacultyChatSelectors() {
+  const sSel = facultyById("faculty-chat-student");
+  const pSel = facultyById("faculty-chat-project");
+  if (!sSel || !pSel) return;
+  const prevS = sSel.value;
+  const prevP = pSel.value;
+  sSel.replaceChildren(new Option("All supervised students", ""));
+  facultyStudents.forEach(s => sSel.add(new Option(`${s.name} (${s.department || "Student"})`, String(s.id))));
+  if (prevS) sSel.value = prevS;
+
+  const filterProjects = () => {
+    const sid = sSel.value;
+    pSel.replaceChildren(new Option("All projects", ""));
+    facultyProjects
+      .filter(p => !sid || String(p.student_id) === sid)
+      .forEach(p => pSel.add(new Option(`${p.title} (${p.student_name})`, String(p.id))));
+    if (prevP && [...pSel.options].some(o => o.value === prevP)) pSel.value = prevP;
+    updateOpenProjectChatLink();
+  };
+  sSel.onchange = filterProjects;
+  pSel.onchange = updateOpenProjectChatLink;
+  filterProjects();
+}
+
+function updateOpenProjectChatLink() {
+  const pSel = facultyById("faculty-chat-project");
+  const link = facultyById("faculty-open-project-chat");
+  if (!pSel || !link) return;
+  if (pSel.value) {
+    link.href = `/project/${pSel.value}/chatbot`;
+    link.classList.remove("hidden");
+  } else {
+    link.classList.add("hidden");
+  }
+}
+
+function renderFacultyChatTokens(totals) {
+  const el = facultyById("faculty-chat-token-summary");
+  if (!el || !totals) return;
+  const mods = Array.isArray(totals.models) && totals.models.length ? ` · ${totals.models.join(", ")}` : "";
+  el.textContent = `Tokens: ${totals.prompt_tokens ?? 0} prompt · ${totals.response_tokens ?? 0} response (${totals.total_tokens ?? 0} total)${mods}`;
+}
+
+function appendFacultyChatMessage(role, content, usage = null) {
+  const box = facultyById("faculty-chat-messages");
+  if (!box) return;
+  const bubble = facultyElement("div", `faculty-chat-msg ${role === "faculty" ? "faculty" : "assistant"}`);
+  const body = facultyElement("div", "");
+  body.style.whiteSpace = "pre-wrap";
+  body.textContent = content;
+  bubble.append(body);
+  if (role !== "faculty" && usage && (usage.total_tokens || usage.prompt_tokens || usage.response_tokens)) {
+    const meta = facultyElement("div", "faculty-chat-meta");
+    meta.append(
+      facultyElement("span", "", `Model: ${usage.model || "gemini"}`),
+      facultyElement("span", "", `Prompt: ${usage.prompt_tokens ?? 0}`),
+      facultyElement("span", "", `Response: ${usage.response_tokens ?? 0}`),
+      facultyElement("span", "", `Total: ${usage.total_tokens ?? 0}`)
+    );
+    bubble.append(meta);
+  }
+  box.append(bubble);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function loadFacultyChatHistory() {
+  const box = facultyById("faculty-chat-messages");
+  if (!box) return;
+  const data = await facultyRequest("/api/faculty/chat/history");
+  box.replaceChildren();
+  if (!data.history.length) {
+    box.append(facultyElement("p", "faculty-muted", "Ask your AI Co-Mentor anything about student blockers, risk priorities, or mentoring check-ins."));
+  } else {
+    data.history.forEach(m => appendFacultyChatMessage(m.role, m.content, m.token_usage));
+  }
+  renderFacultyChatTokens(data.token_totals);
+}
+
+async function sendFacultyChatPrompt(question) {
+  const input = facultyById("faculty-chat-input");
+  const btn = facultyById("faculty-chat-send");
+  const sid = facultyById("faculty-chat-student")?.value;
+  const pid = facultyById("faculty-chat-project")?.value;
+  const text = (question || input?.value || "").trim();
+  if (!text) return;
+  if (input) input.value = "";
+  appendFacultyChatMessage("faculty", text);
+  if (btn) { btn.disabled = true; btn.textContent = "Thinking…"; }
+  try {
+    const data = await facultyRequest("/api/faculty/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        message: text,
+        student_id: sid ? Number(sid) : null,
+        project_id: pid ? Number(pid) : null,
+      }),
+    });
+    appendFacultyChatMessage("assistant", data.response, data.token_usage);
+    renderFacultyChatTokens(data.token_totals);
+  } catch (error) {
+    appendFacultyChatMessage("assistant", `Error: ${error.message}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Send Prompt →"; }
+  }
+}
+
+/* Faculty Token Usage Monitor */
+async function loadFacultyTokenSummary() {
+  const data = await facultyRequest("/api/tokens/summary");
+  const own = data.totals || {};
+  const roster = data.roster_totals || {};
+  const combinedTotal = (own.total_tokens || 0) + (roster.total_tokens || 0);
+
+  const kpis = facultyById("faculty-token-kpis");
+  if (kpis) {
+    kpis.replaceChildren();
+    [
+      ["Your Advisor Tokens", `${own.total_tokens || 0}`],
+      ["Supervised Cohort Tokens", `${roster.total_tokens || 0}`],
+      ["Combined Total Tokens", `${combinedTotal}`],
+      ["Total Logged Prompts", `${(own.calls || 0) + (roster.calls || 0)}`],
+    ].forEach(([lbl, val]) => {
+      const card = facultyElement("div", "faculty-kpi-card");
+      card.append(facultyElement("span", "", lbl), facultyElement("strong", "", val));
+      kpis.append(card);
+    });
+  }
+
+  renderTokenFeatureBars(facultyById("faculty-chart-tokens-own"), data.by_feature || [], "No faculty prompt tokens logged yet.");
+  renderTokenFeatureBars(facultyById("faculty-chart-tokens-roster"), data.roster_by_feature || [], "No student pipeline tokens logged yet.");
+
+  const allLogs = [
+    ...(data.recent_prompts || []).map(r => ({ ...r, scope: "Faculty" })),
+    ...(data.roster_recent_prompts || []).map(r => ({ ...r, scope: "Student" })),
+  ].sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""))).slice(0, 20);
+
+  const wrap = facultyById("faculty-token-table");
+  if (!wrap) return;
+  wrap.replaceChildren();
+  if (!allLogs.length) {
+    wrap.append(facultyElement("p", "faculty-empty", "No Gemini token logs recorded yet."));
+    return;
+  }
+  const table = facultyElement("table", "faculty-token-table");
+  table.innerHTML = "<thead><tr><th>Role</th><th>Feature</th><th>Prompt</th><th>Model</th><th>Prompt</th><th>Response</th><th>Total</th></tr></thead><tbody></tbody>";
+  const tbody = table.querySelector("tbody");
+  allLogs.forEach(item => {
+    const tr = document.createElement("tr");
+    [
+      item.scope,
+      item.feature_name,
+      item.prompt_preview || "—",
+      item.model,
+      item.prompt_tokens,
+      item.response_tokens,
+      item.total_tokens,
+    ].forEach(val => {
+      const td = document.createElement("td");
+      td.textContent = String(val ?? "");
+      tr.append(td);
+    });
+    tbody.append(tr);
+  });
+  wrap.append(table);
+}
+
+function renderTokenFeatureBars(container, features, emptyMsg) {
+  if (!container) return;
+  container.replaceChildren();
+  if (!features.length) {
+    container.append(facultyElement("p", "faculty-empty", emptyMsg));
+    return;
+  }
+  const maxTot = Math.max(1, ...features.map(f => f.total_tokens || 0));
+  features.forEach(f => {
+    const row = facultyElement("div", "faculty-bar-row");
+    const lbl = facultyElement("div", "faculty-bar-label");
+    lbl.append(
+      facultyElement("span", "", `${f.feature} (${f.calls}x)`),
+      facultyElement("span", "", `${f.prompt_tokens} in + ${f.response_tokens} out = ${f.total_tokens}`)
+    );
+    const track = facultyElement("div", "faculty-bar-track");
+    const fill = facultyElement("div", "faculty-bar-fill-a");
+    fill.style.width = `${Math.max(4, Math.round(((f.total_tokens || 0) / maxTot) * 100))}%`;
+    track.append(fill);
+    row.append(lbl, track);
+    container.append(row);
+  });
+}
+
+/* Pipeline QA Diagnostics & Deliverables */
+async function runFacultyDiagnostics() {
+  const btn = facultyById("btn-run-diagnostics");
+  const out = facultyById("faculty-diagnostics-result");
+  if (!out) return;
+  if (btn) { btn.disabled = true; btn.textContent = "Running Checks…"; }
+  try {
+    const data = await facultyRequest("/api/faculty/diagnostics");
+    out.replaceChildren();
+    (data.checks || []).forEach(c => {
+      const card = facultyElement("div", "faculty-diag-item");
+      card.dataset.status = c.status;
+      const badge = facultyElement("span", "faculty-pill", c.status.toUpperCase());
+      card.append(facultyElement("strong", "", c.component), badge, facultyElement("p", "faculty-muted", c.detail));
+      out.append(card);
+    });
+    facultyStatus(`Pipeline QA: ${data.summary?.passed ?? 0}/${data.summary?.total ?? 0} checks passed.`);
+  } catch (error) {
+    facultyStatus(error.message);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "Run Pipeline Diagnostics"; }
+  }
+}
+
+async function loadFacultyDeliverables() {
+  const list = facultyById("faculty-deliverables-list");
+  if (!list) return;
+  const data = await facultyRequest("/api/faculty/deliverables");
+  list.replaceChildren();
+  (data.deliverables || []).forEach(d => {
+    const card = facultyElement("div", "faculty-workspace-card");
+    card.append(
+      facultyElement("p", "faculty-eyebrow", d.filename),
+      facultyElement("h4", "", d.title),
+      facultyElement("p", "faculty-muted", d.description),
+      facultyButton(d.available ? "Preview Document" : "Unavailable", () => openFacultyDeliverable(d.slug))
+    );
+    list.append(card);
+  });
+}
+
+async function openFacultyDeliverable(slug) {
+  const preview = facultyById("faculty-deliverable-preview");
+  if (!preview) return;
+  const data = await facultyRequest(`/api/faculty/deliverables/${slug}`);
+  const d = data.deliverable;
+  preview.replaceChildren();
+  preview.classList.remove("hidden");
+  const head = facultyElement("div", "faculty-toolbar");
+  head.append(
+    facultyElement("h4", "", d.title),
+    facultyButton("Close", () => preview.classList.add("hidden"))
+  );
+  const pre = document.createElement("pre");
+  pre.textContent = d.content || "";
+  preview.append(head, pre);
 }
 
 function renderFacultyDirectory() {
@@ -502,6 +956,17 @@ document.addEventListener("DOMContentLoaded", () => {
     button.addEventListener("click", () => showFacultyView(button.dataset.facultyView));
   });
   facultyById("faculty-progress-refresh")?.addEventListener("click", () => loadFacultyData());
+  facultyById("faculty-tokens-refresh")?.addEventListener("click", () => loadFacultyTokenSummary().catch(() => {}));
+  facultyById("btn-run-diagnostics")?.addEventListener("click", () => runFacultyDiagnostics());
+  facultyById("faculty-chat-form")?.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendFacultyChatPrompt();
+  });
+  document.querySelectorAll("[data-faculty-prompt]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      sendFacultyChatPrompt(btn.dataset.facultyPrompt || btn.textContent);
+    });
+  });
   const refreshVisible = () => {
     const workspace = facultyById("view-faculty-workspace");
     const detail = facultyById("faculty-student-detail");

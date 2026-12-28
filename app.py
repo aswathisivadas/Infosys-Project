@@ -6,9 +6,19 @@ from io import BytesIO
 
 from config import Config
 from database import init_db, SessionLocal
-from models import User, ProjectIdea, AgentLog, ProgressUpdate, ProjectTask, ChatThread
+from models import (
+    User,
+    ProjectIdea,
+    AgentLog,
+    ProgressUpdate,
+    ProjectTask,
+    ChatThread,
+    FacultyStudent,
+    TokenUsageLog,
+)
 from agents.orchestrator import AgentOrchestrator
-from progress.routes import progress_bp
+from agents.token_tracker import count_gemini_tokens, log_token_usage, merge_token_usage
+from progress.routes import progress_bp, apply_plan_adjustment
 from agents.documentation_agent import DocumentationAgent
 from agents.document_pdf import render_document_pdf
 from agents.document_word import render_document_word
@@ -55,6 +65,24 @@ def get_session_user(db):
     if not user_id:
         return None
     return db.query(User).filter_by(id=user_id).first()
+
+
+def _get_accessible_project(db, project_id, user):
+    """Return ProjectIdea if owned by student OR supervised by logged-in faculty."""
+    if not user:
+        return None
+    project = db.query(ProjectIdea).filter_by(id=project_id).first()
+    if not project:
+        return None
+    if project.user_id == user.id:
+        return project
+    if user.role == "faculty":
+        in_roster = db.query(FacultyStudent).filter_by(
+            faculty_id=user.id, student_id=project.user_id
+        ).first()
+        if in_roster:
+            return project
+    return None
 
 
 def normalize_skill_profile(data: dict) -> tuple[dict, list[str]]:
@@ -124,10 +152,7 @@ def timeline_page(project_id):
         if not user:
             abort(401)
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id
-        ).first()
+        project = _get_accessible_project(db, project_id, user)
 
         if not project:
             abort(404)
@@ -372,7 +397,20 @@ def generate_skill_report():
             student_profile=user.to_dict(),
             skill_profile=skill_profile,
         )
+        skill_tokens = (
+            report.get("token_usage") or {}
+            if isinstance(report, dict) else {}
+        )
         user.skill_report = report
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name="Skill Assessment",
+            token_usage=skill_tokens,
+            prompt_preview=f"Skills: {', '.join(flat_skills[:8])}",
+            project_id=None,
+        )
         db.commit()
         db.refresh(user)
 
@@ -380,6 +418,7 @@ def generate_skill_report():
             "success": True,
             "skill_report": report,
             "user": user.to_dict(),
+            "token_usage": skill_tokens,
         })
     except ValueError as error:
         db.rollback()
@@ -391,6 +430,86 @@ def generate_skill_report():
             "success": False,
             "error": "Unable to generate the skill assessment report right now.",
         }), 500
+    finally:
+        db.close()
+
+
+@app.route("/api/tokens/summary", methods=["GET"])
+def get_token_usage_summary():
+    """Return universal per-feature and per-prompt Gemini token usage for Student or Faculty."""
+    db = SessionLocal()
+    try:
+        user = get_session_user(db)
+        if not user:
+            return jsonify({"success": False, "error": "Please sign in first."}), 401
+
+        def _summarize(rows):
+            totals = {"prompt_tokens": 0, "response_tokens": 0, "thoughts_tokens": 0, "total_tokens": 0, "calls": 0, "models": []}
+            by_feature = {}
+            for row in rows:
+                p = int(row.prompt_tokens or 0)
+                r = int(row.response_tokens or 0)
+                th = int(row.thoughts_tokens or 0)
+                t = int(row.total_tokens or (p + r + th))
+                totals["prompt_tokens"] += p
+                totals["response_tokens"] += r
+                totals["thoughts_tokens"] += th
+                totals["total_tokens"] += t
+                totals["calls"] += 1
+                if row.model and row.model not in totals["models"]:
+                    totals["models"].append(row.model)
+
+                feat = by_feature.setdefault(
+                    row.feature_name,
+                    {"feature": row.feature_name, "prompt_tokens": 0, "response_tokens": 0, "total_tokens": 0, "calls": 0, "models": []},
+                )
+                feat["prompt_tokens"] += p
+                feat["response_tokens"] += r
+                feat["total_tokens"] += t
+                feat["calls"] += 1
+                if row.model and row.model not in feat["models"]:
+                    feat["models"].append(row.model)
+
+            features_list = sorted(by_feature.values(), key=lambda x: x["total_tokens"], reverse=True)
+            recent = [row.to_dict() for row in rows[:25]]
+            return totals, features_list, recent
+
+        own_rows = (
+            db.query(TokenUsageLog)
+            .filter_by(user_id=user.id)
+            .order_by(TokenUsageLog.created_at.desc(), TokenUsageLog.id.desc())
+            .limit(250)
+            .all()
+        )
+        totals, by_feature, recent_prompts = _summarize(own_rows)
+
+        payload = {
+            "success": True,
+            "role": user.role,
+            "totals": totals,
+            "by_feature": by_feature,
+            "recent_prompts": recent_prompts,
+        }
+
+        if user.role == "faculty":
+            student_ids = [
+                row.student_id
+                for row in db.query(FacultyStudent).filter_by(faculty_id=user.id).all()
+            ]
+            roster_rows = (
+                db.query(TokenUsageLog)
+                .filter(TokenUsageLog.user_id.in_(student_ids))
+                .order_by(TokenUsageLog.created_at.desc(), TokenUsageLog.id.desc())
+                .limit(250)
+                .all()
+                if student_ids else []
+            )
+            r_totals, r_by_feature, r_recent = _summarize(roster_rows)
+            payload["roster_totals"] = r_totals
+            payload["roster_by_feature"] = r_by_feature
+            payload["roster_recent_prompts"] = r_recent
+
+        return jsonify(payload)
     finally:
         db.close()
 
@@ -432,6 +551,7 @@ def submit_project_idea():
 
         feasibility_report = mentor_result["feasibility_report"]
         score = mentor_result["feasibility_score"]
+        token_usage = mentor_result.get("token_usage") or {}
 
         # Persist project proposal.
         project = ProjectIdea(
@@ -452,17 +572,29 @@ def submit_project_idea():
             agent_name="AI Project Mentor Feasibility Engine",
             prompt_used=f"Idea: {idea_text} | Domain: {domain}",
             thought_process=feasibility_report.get("reasoning_trace", ""),
-            response_payload=json.dumps(feasibility_report)
+            response_payload=json.dumps(feasibility_report),
+            token_usage=token_usage,
         )
         db.add(agent_log)
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name="Idea Submission (Feasibility)",
+            token_usage=token_usage,
+            prompt_preview=f"{title}: {idea_text}",
+            project_id=project.id,
+        )
         db.commit()
+        db.refresh(project)
 
         return jsonify({
             "success": True,
             "welcome_banner": "Let's start working on it!",
             "message": "Project idea evaluated by your AI Mentor.",
             "project": project.to_dict(),
-            "evaluation": mentor_result
+            "evaluation": mentor_result,
+            "token_usage": token_usage,
         })
     except Exception as error:
         db.rollback()
@@ -534,6 +666,10 @@ def project_timeline(project_id):
             }), 400
 
         project.timeline = timeline
+        timeline_tokens = (
+            timeline.get("token_usage") or {}
+            if isinstance(timeline, dict) else {}
+        )
 
         db.add(AgentLog(
             project_idea_id=project.id,
@@ -541,7 +677,17 @@ def project_timeline(project_id):
             prompt_used=f"Project: {project.title} | Domain: {project.domain}",
             thought_process="Generated and validated the project timeline using Gemini.",
             response_payload=json.dumps(timeline),
+            token_usage=timeline_tokens,
         ))
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name="Timeline Planning",
+            token_usage=timeline_tokens,
+            prompt_preview=f"Timeline for {project.title} ({project.domain})",
+            project_id=project.id,
+        )
 
         db.commit()
         db.refresh(project)
@@ -549,6 +695,7 @@ def project_timeline(project_id):
             "success": True,
             "timeline": timeline,
             "project": project.to_dict(),
+            "token_usage": timeline_tokens,
         })
 
     except Exception:
@@ -774,6 +921,7 @@ def project_documentation(project_id):
                 "error": "Unable to generate the document. Please try again.",
             }), 502
 
+        doc_tokens = document.get("token_usage") or {} if isinstance(document, dict) else {}
         db.add(AgentLog(
             project_idea_id=project.id,
             agent_name=f"Documentation Generation Agent: {doc_type}",
@@ -786,9 +934,19 @@ def project_documentation(project_id):
                 "and saved weekly progress reports."
             ),
             response_payload=json.dumps(document, ensure_ascii=False),
+            token_usage=doc_tokens,
         ))
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name=f"Documentation ({doc_type})",
+            token_usage=doc_tokens,
+            prompt_preview=f"Generate {doc_type} for {project.title}",
+            project_id=project.id,
+        )
         db.commit()
-        return jsonify({"success": True, "document": document})
+        return jsonify({"success": True, "document": document, "token_usage": doc_tokens})
     except Exception:
         db.rollback()
         app.logger.exception("Failed to load or generate project documentation")
@@ -966,6 +1124,7 @@ def project_scope(project_id):
                 "error": f"Scope Definition Agent error: {error}"
             }), 502
 
+        scope_tokens = scope.get("token_usage") or {} if isinstance(scope, dict) else {}
         project.scope = scope
         db.add(AgentLog(
             project_idea_id=project.id,
@@ -973,7 +1132,17 @@ def project_scope(project_id):
             prompt_used=f"Project: {project.title} | Domain: {project.domain}",
             thought_process="Generated and validated structured project scope via Scope Definition Agent.",
             response_payload=json.dumps(scope),
+            token_usage=scope_tokens,
         ))
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name="Scope Definition",
+            token_usage=scope_tokens,
+            prompt_preview=f"Scope for {project.title}",
+            project_id=project.id,
+        )
         db.commit()
         db.refresh(project)
 
@@ -981,6 +1150,7 @@ def project_scope(project_id):
             "success": True,
             "scope": scope,
             "project": project.to_dict(),
+            "token_usage": scope_tokens,
         })
     except Exception:
         db.rollback()
@@ -1066,6 +1236,11 @@ def project_technology_stack(project_id):
                 "error": "Unable to generate technology stack. Please try again."
             }), 502
 
+        tech_tokens = (
+            technology_report.get("token_usage") or {}
+            if isinstance(technology_report, dict) else {}
+        )
+
         # Save generated report
         project.technology_stack_report = technology_report
         project.technology_stack_status = "completed"
@@ -1076,8 +1251,18 @@ def project_technology_stack(project_id):
             agent_name="Technology Stack Agent",
             prompt_used=f"Project: {project.title} | Domain: {project.domain}",
             thought_process="Generated structured technology recommendations using skill gap analysis and learning effort estimation tools.",
-            response_payload=json.dumps(technology_report)
+            response_payload=json.dumps(technology_report),
+            token_usage=tech_tokens,
         ))
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name="Technology Stack",
+            token_usage=tech_tokens,
+            prompt_preview=f"Tech stack for {project.title} ({project.domain})",
+            project_id=project.id,
+        )
 
         db.commit()
         db.refresh(project)
@@ -1086,7 +1271,8 @@ def project_technology_stack(project_id):
             "success": True,
             "technology_stack_report": technology_report,
             "technology_stack_status": "completed",
-            "project": project.to_dict()
+            "project": project.to_dict(),
+            "token_usage": tech_tokens,
         })
 
     except Exception:
@@ -1207,6 +1393,12 @@ def project_risk_assessment(project_id):
                 "error": "Risk Assessment Agent returned an invalid response."
             }), 502
 
+        risk_tokens = (
+            risk_result.get("token_usage") or {}
+            if isinstance(risk_result, dict) else {}
+        )
+        project.risk_assessment = risk_result
+
         # 7. Save report in existing AgentLog table
         db.add(AgentLog(
             project_idea_id=project.id,
@@ -1217,16 +1409,29 @@ def project_risk_assessment(project_id):
                 risk_result,
                 ensure_ascii=False,
                 default=str
-            )
+            ),
+            token_usage=risk_tokens,
         ))
+        log_token_usage(
+            db,
+            user_id=user.id,
+            role=user.role or "student",
+            feature_name="Risk Assessment",
+            token_usage=risk_tokens,
+            prompt_preview=f"Risk assessment for {project.title}",
+            project_id=project.id,
+        )
 
         db.commit()
+        db.refresh(project)
 
         # 8. Return report to frontend
         return jsonify({
             "success": True,
             "message": "Risk assessment generated successfully.",
-            "risk_assessment": risk_result
+            "risk_assessment": risk_result,
+            "project": project.to_dict(),
+            "token_usage": risk_tokens,
         })
 
     except Exception:
@@ -1283,16 +1488,15 @@ def mentor_chat(project_id):
                 "error": "Please log in"
             }), 401
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id
-        ).first()
+        project = _get_accessible_project(db, project_id, user)
 
         if not project:
             return jsonify({
                 "success": False,
                 "error": "Project not found"
             }), 404
+
+        project_owner_id = project.user_id
 
         data = request.get_json(silent=True)
 
@@ -1357,7 +1561,7 @@ def mentor_chat(project_id):
                 ), 400
 
             selected_documents = ChatbotPDF().load_documents(
-                user_id=user_id,
+                user_id=project_owner_id,
                 project_id=project_id,
                 document_id=document_id
             )
@@ -1431,7 +1635,7 @@ def mentor_chat(project_id):
         project_progress = progress_handler.get_project_tasks(
             db=db,
             project_id=project_id,
-            user_id=user_id
+            user_id=project_owner_id
         )
 
         tasks = project_progress["tasks"]
@@ -1439,7 +1643,7 @@ def mentor_chat(project_id):
         context = collector.collect(
             db=db,
             project_id=project_id,
-            user_id=user_id
+            user_id=project_owner_id
         )
 
 
@@ -1456,9 +1660,11 @@ def mentor_chat(project_id):
         )
 
         resolved_instruction = question
+        router_tokens = {}
 
         try:
-            intent = ChatbotIntentRouter().identify_intent(
+            router = ChatbotIntentRouter()
+            intent = router.identify_intent(
                 message=question,
                 project_context={
                     "title": context["title"],
@@ -1473,6 +1679,7 @@ def mentor_chat(project_id):
                 },
                 history=recent_history
             )
+            router_tokens = getattr(router, "last_token_usage", {}) or {}
 
             action = intent.get("action")
 
@@ -1712,14 +1919,26 @@ def mentor_chat(project_id):
                         "response": response
                     }
 
+                report_tokens = (
+                    (result.get("report") or {}).get("token_usage")
+                    if isinstance(result.get("report"), dict) else None
+                )
+                turn_tokens = merge_token_usage(router_tokens, report_tokens or {})
+
                 memory.save_conversation(
                     db=db,
-                        thread_id=thread_id,
+                    thread_id=thread_id,
                     project_id=project_id,
                     user_id=user_id,
                     question=question,
                     response=response,
-                    actions=output
+                    actions=output,
+                    token_usage=turn_tokens,
+                )
+
+                output["token_usage"] = turn_tokens
+                output["token_totals"] = memory.summarize_tokens(
+                    db=db, project_id=project_id, user_id=user_id, thread_id=thread_id
                 )
 
                 return jsonify(output)
@@ -1765,20 +1984,24 @@ def mentor_chat(project_id):
 
             memory.save_conversation(
                 db=db,
-                        thread_id=thread_id,
+                thread_id=thread_id,
                 project_id=project_id,
                 user_id=user_id,
                 question=question,
-                response=response
+                response=response,
+                token_usage=router_tokens,
+            )
+
+            token_totals = memory.summarize_tokens(
+                db=db, project_id=project_id, user_id=user_id, thread_id=thread_id
             )
 
             return jsonify({
                 "success": True,
-                "response": response
+                "response": response,
+                "token_usage": router_tokens,
+                "token_totals": token_totals,
             })
-
-
-        db.close()
 
         if action == "update_progress":
             matcher = ChatbotTaskMatcher()
@@ -1792,15 +2015,74 @@ def mentor_chat(project_id):
                 response = "\n".join(lines)
             else:
                 response = "I couldn't identify a new, clear task status change. Please mention the task name and whether it is completed or in progress."
-            memory.save_conversation(db=db, thread_id=thread_id, project_id=project_id,
-                                     user_id=user_id, question=question, response=response)
-            return jsonify({"success": True, "response": response,
-                            "progress_updated": bool(changes), "progress": result["progress"]})
+            turn_tokens = merge_token_usage(
+                router_tokens, getattr(matcher, "last_token_usage", {}) or {}
+            )
+            memory.save_conversation(
+                db=db, thread_id=thread_id, project_id=project_id,
+                user_id=user_id, question=question, response=response,
+                token_usage=turn_tokens,
+            )
+            token_totals = memory.summarize_tokens(
+                db=db, project_id=project_id, user_id=user_id, thread_id=thread_id
+            )
+            return jsonify({
+                "success": True,
+                "response": response,
+                "progress_updated": bool(changes),
+                "progress": result["progress"],
+                "token_usage": turn_tokens,
+                "token_totals": token_totals,
+            })
+
+        # Milestone 3 Task #3: detect delays/blockers/replan check-in messages
+        plan_adjustment = None
+        q_lower = question.lower()
+        replan_triggers = (
+            "blocked", "blocker", "stuck", "delay", "delayed",
+            "behind schedule", "fell behind", "adjust plan",
+            "adjust timeline", "replan", "reschedule",
+            "extend deadline", "extend timeline", "cannot finish",
+        )
+        if (
+            isinstance(project.timeline, dict)
+            and project.timeline.get("weeks")
+            and any(term in q_lower for term in replan_triggers)
+        ):
+            try:
+                pending_weeks = [
+                    t.get("week_number")
+                    for t in (tasks or [])
+                    if t.get("status") != "completed" and isinstance(t.get("week_number"), int)
+                ]
+                active_week = min(pending_weeks) if pending_weeks else 1
+                force_replan = any(
+                    term in q_lower
+                    for term in ("replan", "adjust plan", "adjust timeline", "reschedule")
+                )
+                plan_adjustment = apply_plan_adjustment(
+                    db=db,
+                    project=project,
+                    user=user,
+                    trigger_source="chatbot_checkin",
+                    latest_update={
+                        "week_number": active_week,
+                        "completed_summary": "",
+                        "pending_summary": "",
+                        "challenges": question,
+                        "student_comments": question,
+                    },
+                    force_adjust=force_replan,
+                )
+                db.commit()
+            except Exception as adj_err:
+                db.rollback()
+                app.logger.warning("Chatbot adaptive replan check skipped: %s", adj_err)
 
         context = collector.collect(
             db=db,
             project_id=project_id,
-            user_id=user_id
+            user_id=project_owner_id
         )
         context["uploaded_documents"] = selected_documents
         context["active_document_id"] = document_id
@@ -1813,8 +2095,6 @@ def mentor_chat(project_id):
             user_id=user_id
         )
 
-        db.close()
-
         chatbot = MentorChatbotAgent()
 
         response = chatbot.chat(
@@ -1823,18 +2103,45 @@ def mentor_chat(project_id):
             history=history
         )
 
+        chat_tokens = merge_token_usage(
+            router_tokens,
+            chatbot.last_token_usage or {},
+            (plan_adjustment or {}).get("token_usage") or {},
+        )
+        if (chatbot.last_token_usage or {}).get("model"):
+            chat_tokens["model"] = chatbot.last_token_usage["model"]
+
         memory.save_conversation(
             db=db,
-                        thread_id=thread_id,
+            thread_id=thread_id,
             project_id=project_id,
             user_id=user_id,
             question=question,
-            response=response
+            response=response,
+            token_usage=chat_tokens,
+        )
+
+        log_token_usage(
+            db,
+            user_id=user_id,
+            role=user.role or "student",
+            feature_name="Mentor Chatbot",
+            token_usage=chat_tokens,
+            prompt_preview=question,
+            project_id=project_id,
+        )
+        db.commit()
+
+        token_totals = memory.summarize_tokens(
+            db=db, project_id=project_id, user_id=user_id, thread_id=thread_id
         )
 
         return jsonify({
             "success": True,
-            "response": response
+            "response": response,
+            "token_usage": chat_tokens,
+            "token_totals": token_totals,
+            "plan_adjustment": plan_adjustment,
         })
 
     except Exception:
@@ -1866,16 +2173,15 @@ def mentor_weekly_checkin(project_id):
                 "error": "Please log in"
             }), 401
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id
-        ).first()
+        project = _get_accessible_project(db, project_id, user)
 
         if not project:
             return jsonify({
                 "success": False,
                 "error": "Project not found"
             }), 404
+
+        project_owner_id = project.user_id
 
         message = ChatbotWeeklyCheckin().generate_if_due(
             db=db,
@@ -1920,16 +2226,15 @@ def mentor_chat_history(project_id):
                 "error": "Please log in"
             }), 401
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id
-        ).first()
+        project = _get_accessible_project(db, project_id, user)
 
         if not project:
             return jsonify({
                 "success": False,
                 "error": "Project not found"
             }), 404
+
+        project_owner_id = project.user_id
 
         memory = ChatbotMemory()
 
@@ -1951,9 +2256,16 @@ def mentor_chat_history(project_id):
                 message["id"]
             )
 
+        token_totals = memory.summarize_tokens(
+            db=db,
+            project_id=project_id,
+            user_id=user.id,
+        )
+
         return jsonify({
             "success": True,
-            "history": history
+            "history": history,
+            "token_totals": token_totals,
         })
 
     except Exception:
@@ -1978,10 +2290,7 @@ def chatbot_page(project_id):
         if not user:
             abort(401)
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id
-        ).first()
+        project = _get_accessible_project(db, project_id, user)
 
         if not project:
             abort(404)
@@ -2008,16 +2317,15 @@ def upload_chatbot_pdf(project_id):
                 "error": "Please log in"
             }), 401
 
-        project = db.query(ProjectIdea).filter_by(
-            id=project_id,
-            user_id=user.id
-        ).first()
+        project = _get_accessible_project(db, project_id, user)
 
         if not project:
             return jsonify({
                 "success": False,
                 "error": "Project not found"
             }), 404
+
+        project_owner_id = project.user_id
 
         if request.content_length and request.content_length > 11 * 1024 * 1024:
             return jsonify({
@@ -2037,7 +2345,7 @@ def upload_chatbot_pdf(project_id):
 
         result = processor.process_pdf(
             file=file,
-            user_id=user.id,
+            user_id=project_owner_id,
             project_id=project_id
         )
 

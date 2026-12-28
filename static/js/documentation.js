@@ -161,7 +161,11 @@ async function generateDocument(projectId, button) {
     savedDocuments[documentType] = data.document;
     updateDocumentCards();
     showDocument(data.document);
-    setStatus("Draft generated and saved. Review and edit it before submitting it as academic work.");
+    const tu = data.token_usage || data.document?.token_usage;
+    const tokenNote = tu && tu.total_tokens
+      ? ` · Gemini Tokens [${tu.model || "gemini"}]: ${tu.prompt_tokens ?? 0} prompt + ${tu.response_tokens ?? 0} response = ${tu.total_tokens} total`
+      : "";
+    setStatus(`Draft generated and saved.${tokenNote}`);
   } catch (error) {
     setStatus(error.message || "Document generation failed.", true);
   } finally {

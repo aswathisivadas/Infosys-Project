@@ -34,7 +34,20 @@ def init_db():
     if "thread_id" not in chat_columns:
         with engine.begin() as connection:
             connection.execute(text("ALTER TABLE chat_messages ADD COLUMN thread_id INTEGER REFERENCES chat_threads(id)"))
+    # Persistent PDF context for chat threads
+    thread_columns = {
+        column["name"]
+        for column in inspect(engine).get_columns("chat_threads")
+    }
 
+    if "active_document_id" not in thread_columns:
+        with engine.begin() as connection:
+            connection.execute(
+                text(
+                    "ALTER TABLE chat_threads "
+                    "ADD COLUMN active_document_id VARCHAR(64)"
+                )
+            )
     # PROJECT IDEAS TABLE MIGRATIONS
     # --------------------------------------------------------
 

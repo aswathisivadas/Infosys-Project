@@ -114,6 +114,10 @@ def thread_history(project_id, thread_id):
         actions = memory.load_message_actions(db, project_id, project.user_id)
         for message in history:
             message["actions"] = actions.get(message["id"])
-        return jsonify(success=True, history=history)
+        return jsonify(
+            success=True,
+            history=history,
+            active_document_id=thread.active_document_id
+        )
     finally:
         db.close()

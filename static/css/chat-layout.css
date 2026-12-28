@@ -173,3 +173,21 @@ body.mentora-theme .chat-footer .disclaimer { max-width: 850px; margin-left: aut
     z-index: 30;
     background: #07101e70;
   }
+/* Prevent duplicate sidebar spacing */
+body.mentora-theme .chat-container > .chat-messages,
+body.mentora-theme .chat-container > .chat-footer,
+body.mentora-theme .chat-container > .typing-indicator {
+    margin-left: 0 !important;
+    transition: none;
+}
+
+/* Prevent horizontal overflow in the sidebar */
+body.mentora-theme .mentor-chat-sidebar .chat-session-list {
+    width: 100%;
+    box-sizing: border-box;
+}
+
+body.mentora-theme .mentor-chat-sidebar {
+    min-width: 0;
+    overflow-x: hidden;
+}
